@@ -6,6 +6,10 @@ from pr_reviewer.schema import ReviewResult
 
 DEFAULT_BASE_URL = "http://localhost:11434"
 DEFAULT_TIMEOUT = 120.0
+# Ollama's runtime context window defaults to a small value regardless of
+# what the model supports; set it explicitly or long diffs get silently
+# truncated mid-generation.
+DEFAULT_NUM_CTX = 16384
 
 
 class OllamaClient:
@@ -23,6 +27,7 @@ class OllamaClient:
                     {"role": "user", "content": diff},
                 ],
                 "format": ReviewResult.model_json_schema(),
+                "options": {"num_ctx": DEFAULT_NUM_CTX},
                 "stream": False,
             },
             timeout=DEFAULT_TIMEOUT,

@@ -11,6 +11,9 @@ dependencies = [
     "pydantic>=2.14.4",
 ]
 
+[project.scripts]
+pr-reviewer = "pr_reviewer.cli:main"
+
 [build-system]
 requires = ["uv_build>=0.11.3,<0.12.0"]
 build-backend = "uv_build"

@@ -1,6 +1,6 @@
 # ADR-0002.06: Triage routine PRs cheaply, and audit what was skipped
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Deciders:** Wagner Pereira
 - **Derived from:** ADR-0002 v3, §5.2. ADR-0002 wins if they differ.
 

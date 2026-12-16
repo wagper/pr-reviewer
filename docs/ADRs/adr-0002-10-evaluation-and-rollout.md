@@ -1,6 +1,6 @@
 # ADR-0002.10: Prove it with numbers, in phases
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Deciders:** Wagner Pereira
 - **Derived from:** ADR-0002 v3, §4, §7–§8, §10, §12. ADR-0002 wins if they differ.
 

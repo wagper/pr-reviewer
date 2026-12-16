@@ -1,7 +1,7 @@
 # ADR-0002, in small pieces
 
 These are short, plain-language versions of the decisions in
-[ADR-0002: AI Code Review at Platform Scale](../adr-0002-ai-code-review-system.md).
+[ADR-0002: AI Code Review at Platform Scale](adr-0002-ai-code-review-system.md).
 They exist so a human can read one decision at a time.
 
 ## The rule

@@ -1,6 +1,6 @@
 # ADR-0002.08: Verify selectively; "verified" never means "safe"
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Deciders:** Wagner Pereira
 - **Derived from:** ADR-0002 v3, §5.6. ADR-0002 wins if they differ.
 

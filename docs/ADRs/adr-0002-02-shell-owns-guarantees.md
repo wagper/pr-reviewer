@@ -1,6 +1,6 @@
 # ADR-0002.02: The shell owns guarantees, the model owns judgement
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Deciders:** Wagner Pereira
 - **Derived from:** ADR-0002 v3, §5, §5.3, §5.5. ADR-0002 wins if they differ.
 

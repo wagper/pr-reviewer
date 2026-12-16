@@ -1,6 +1,6 @@
 # ADR-0002.01: Start with one generalist reviewer
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Deciders:** Wagner Pereira
 - **Derived from:** ADR-0002 v3, §3–§4. ADR-0002 wins if they differ.
 

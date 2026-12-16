@@ -1,6 +1,6 @@
 # ADR-0002.07: A finding keeps its identity; publishing is safe to repeat
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Deciders:** Wagner Pereira
 - **Derived from:** ADR-0002 v3, §5.7–§5.8. ADR-0002 wins if they differ.
 

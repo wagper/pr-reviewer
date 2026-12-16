@@ -1,6 +1,6 @@
 # ADR-0002.03: Preferences are configurable, guarantees are not
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Deciders:** Wagner Pereira
 - **Derived from:** ADR-0002 v3, §6. ADR-0002 wins if they differ.
 

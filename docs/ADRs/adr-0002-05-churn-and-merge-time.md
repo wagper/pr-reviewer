@@ -1,6 +1,6 @@
 # ADR-0002.05: Handle constant pushes; merged code is reviewed or visibly stale
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Deciders:** Wagner Pereira
 - **Derived from:** ADR-0002 v3, §5.1 and §5.8. ADR-0002 wins if they differ.
 

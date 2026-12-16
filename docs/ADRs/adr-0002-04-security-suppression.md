@@ -1,6 +1,6 @@
 # ADR-0002.04: Security is mainly about suppressed findings
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Deciders:** Wagner Pereira
 - **Derived from:** ADR-0002 v3, §9 and §6. ADR-0002 wins if they differ.
 

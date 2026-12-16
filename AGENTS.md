@@ -1,0 +1,39 @@
+# AGENTS.md
+
+## Decisions
+
+[ADR-0002](docs/ADRs/adr-0002-ai-code-review-system.md) is the source of
+truth for how reviews behave. Check it before changing review behaviour.
+To change a decision, edit ADR-0002 first, then the short ADR derived from
+it, in the same change.
+
+## Where code goes
+
+- Model providers go in `clients/` and diff sources in `sources/`.
+  `reviewer.py` depends only on their protocols. `cli.py` is the only place
+  that picks concrete ones.
+- New entry points are subcommands in `cli.py`, so the prompt, coverage, and
+  output stay shared.
+- Expected failures raise `PRReviewerError`. The CLI prints its message
+  without a traceback.
+
+## Guarantees
+
+- **Read-only:** the tool fetches from GitHub and prints locally. Anything
+  that posts to GitHub needs the user's explicit go-ahead first.
+- **Disclosed coverage:** every review names the files it skipped. When a
+  diff doesn't fit, a client raises `ContextWindowExceededError`. Ollama
+  drops the excess and returns 200 unless told otherwise, so try an oversized
+  diff on any new provider.
+
+## Findings are claims
+
+Check each review finding against the code before acting on it, whether it
+came from a model or a person. Apply the ones that hold up, and push back on
+the rest with evidence.
+
+## Done means
+
+`uv run pytest` and `uv run mypy src` pass, and both `review-file` and
+`review-pr` have been run against a real model. The tests use canned
+responses, so only a real run shows that a provider still behaves that way.

@@ -1,5 +1,9 @@
 from pathlib import Path
 
 
-def read_diff(path: Path) -> str:
-    return path.read_text()
+class LocalFileDiffSource:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+    def fetch(self) -> str:
+        return self.path.read_text()

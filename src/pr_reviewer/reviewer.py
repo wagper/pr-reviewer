@@ -1,10 +1,11 @@
-"""Orchestrates: diff + prompt -> model client -> structured ReviewResult."""
+"""Orchestrates: diff source + prompt -> model client -> structured ReviewResult."""
 
 import logging
 
 from pr_reviewer.clients.base import ModelClient
 from pr_reviewer.prompts import SYSTEM_PROMPT
 from pr_reviewer.schema import ReviewResult
+from pr_reviewer.sources.base import DiffSource
 
 logger = logging.getLogger(__name__)
 
@@ -13,7 +14,8 @@ logger = logging.getLogger(__name__)
 MAX_DIFF_CHARS = 60_000
 
 
-def review_diff(client: ModelClient, diff: str) -> ReviewResult:
+def review(source: DiffSource, client: ModelClient) -> ReviewResult:
+    diff = source.fetch()
     if len(diff) > MAX_DIFF_CHARS:
         logger.warning(
             "Diff is %d chars, truncating to %d.", len(diff), MAX_DIFF_CHARS

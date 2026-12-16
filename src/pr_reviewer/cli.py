@@ -6,9 +6,10 @@ from pathlib import Path
 
 from pr_reviewer.clients.ollama import OllamaClient
 from pr_reviewer.report import print_findings
-from pr_reviewer.reviewer import review_diff
-from pr_reviewer.sources.github import InvalidPRUrlError, fetch_pr_diff
-from pr_reviewer.sources.local import read_diff
+from pr_reviewer.reviewer import review
+from pr_reviewer.sources.base import DiffSource
+from pr_reviewer.sources.github import GitHubPRDiffSource, InvalidPRUrlError
+from pr_reviewer.sources.local import LocalFileDiffSource
 
 
 def _add_model_arg(parser: argparse.ArgumentParser) -> None:
@@ -39,16 +40,17 @@ def _build_parser() -> argparse.ArgumentParser:
 def main() -> None:
     args = _build_parser().parse_args()
 
+    source: DiffSource
     if args.command == "review-file":
-        diff = read_diff(args.diff_file)
+        source = LocalFileDiffSource(args.diff_file)
     else:
         try:
-            diff = fetch_pr_diff(args.pr_url)
+            source = GitHubPRDiffSource(args.pr_url)
         except InvalidPRUrlError as exc:
             sys.exit(str(exc))
 
     client = OllamaClient(model=args.model)
-    result = review_diff(client, diff)
+    result = review(source, client)
     print_findings(result)
 
 

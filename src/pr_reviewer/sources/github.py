@@ -16,22 +16,24 @@ class InvalidPRUrlError(ValueError):
     pass
 
 
-def fetch_pr_diff(pr_url: str) -> str:
-    match = PR_URL_RE.search(pr_url)
-    if not match:
-        raise InvalidPRUrlError(f"Could not parse a GitHub PR URL from: {pr_url}")
+class GitHubPRDiffSource:
+    def __init__(self, pr_url: str) -> None:
+        match = PR_URL_RE.search(pr_url)
+        if not match:
+            raise InvalidPRUrlError(f"Could not parse a GitHub PR URL from: {pr_url}")
+        self.owner = match["owner"]
+        self.repo = match["repo"]
+        self.number = match["number"]
 
-    url = (
-        f"https://github.com/{match['owner']}/{match['repo']}"
-        f"/pull/{match['number']}.diff"
-    )
-    headers = {}
-    token = os.environ.get("GITHUB_TOKEN")
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
+    def fetch(self) -> str:
+        url = f"https://github.com/{self.owner}/{self.repo}/pull/{self.number}.diff"
+        headers = {}
+        token = os.environ.get("GITHUB_TOKEN")
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
 
-    response = httpx.get(
-        url, headers=headers, follow_redirects=True, timeout=DEFAULT_TIMEOUT
-    )
-    response.raise_for_status()
-    return response.text
+        response = httpx.get(
+            url, headers=headers, follow_redirects=True, timeout=DEFAULT_TIMEOUT
+        )
+        response.raise_for_status()
+        return response.text

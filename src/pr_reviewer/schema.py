@@ -33,4 +33,14 @@ class Finding(BaseModel):
 
 
 class ReviewResult(BaseModel):
+    """What the model returns."""
+
     findings: list[Finding]
+
+
+class Review(BaseModel):
+    """The model's findings plus what was and was not covered."""
+
+    findings: list[Finding]
+    reviewed_files: list[str]
+    skipped_files: list[str]

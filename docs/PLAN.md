@@ -43,7 +43,7 @@ Two rules apply to every step:
 
 **Build**
 
-- [ ] GitHub Actions workflow that runs `uv run pytest` and
+- [x] GitHub Actions workflow that runs `uv run pytest` and
       `uv run mypy src` on every pull request and on pushes to `main`
 - [ ] Protect `main`: require a pull request and a passing workflow
       (GitHub → Settings → Branches)

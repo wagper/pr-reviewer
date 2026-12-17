@@ -1,5 +1,12 @@
 # AGENTS.md
 
+## Plan
+
+[docs/PLAN.md](docs/PLAN.md) holds the build order, progress, and how the
+work is split. Read it when asked to continue or pick the next step. The
+user writes the parts marked **You write**: set up the structure and failing
+tests for those, then stop and let them write it.
+
 ## Decisions
 
 [ADR-0002](docs/ADRs/adr-0002-ai-code-review-system.md) is the source of

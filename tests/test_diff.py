@@ -50,3 +50,7 @@ def test_plain_unified_diff_is_one_file():
 
 def test_blank_diff_has_no_files():
     assert split_by_file("\n") == []
+
+
+def test_broken():
+    assert False

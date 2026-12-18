@@ -3,7 +3,7 @@ import sys
 
 import pytest
 
-from fakes import FakeClient, FakeSource, make_run
+from fakes import FakeClient, FakeSource, every_tier, make_run
 from pr_reviewer.cli import _recorded_review
 from pr_reviewer.errors import PRReviewerError
 from pr_reviewer.runs import load_run, save_run, settings_hash
@@ -70,7 +70,9 @@ def test_failed_run_is_still_saved_with_its_error(tmp_path, monkeypatch):
     run = make_run()
 
     with pytest.raises(PRReviewerError):
-        _recorded_review(FakeSource(DIFF), FakeClient(answer="bad"), run, None)
+        _recorded_review(
+            FakeSource(DIFF), every_tier(FakeClient(answer="bad")), (), run, None
+        )
 
     [saved] = (tmp_path / "runs").glob("*.json")
     record = load_run(saved)
@@ -83,11 +85,13 @@ def test_failed_run_is_still_saved_with_its_error(tmp_path, monkeypatch):
 def test_rerun_uses_the_saved_diff(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     first = make_run()
-    _recorded_review(FakeSource(DIFF, source="pr-url"), FakeClient(), first, None)
+    _recorded_review(
+        FakeSource(DIFF, source="pr-url"), every_tier(FakeClient()), (), first, None
+    )
 
     second = make_run()
     client = FakeClient()
-    _recorded_review(RecordedRunSource(first), client, second, first)
+    _recorded_review(RecordedRunSource(first), every_tier(client), (), second, first)
 
     assert client.sent == DIFF
     assert second.source == "pr-url"
@@ -104,3 +108,15 @@ def test_not_a_run_file(tmp_path):
 
     with pytest.raises(PRReviewerError, match="not a saved run"):
         load_run(path)
+
+
+@pytest.mark.parametrize(("digest", "warned"), [("sha256:new", True), ("sha256:abc", False)])
+def test_rerun_warns_when_the_model_has_changed(tmp_path, monkeypatch, capsys, digest, warned):
+    monkeypatch.chdir(tmp_path)
+    first = make_run()
+    _recorded_review(FakeSource(DIFF), every_tier(FakeClient()), (), first, None)
+
+    client = FakeClient(digest=digest)
+    _recorded_review(RecordedRunSource(first), every_tier(client), (), make_run(), first)
+
+    assert ("the model has changed" in capsys.readouterr().err) is warned

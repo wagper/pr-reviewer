@@ -1,9 +1,20 @@
-from pr_reviewer.schema import Review, Side
+from pr_reviewer.schema import Review, Side, Triage
 
 
-def print_review(review: Review) -> None:
+def print_review(review: Review, model: str | None = None) -> None:
+    """Prints the tier, what was and wasn't covered, then the findings.
+    `model` is the one that reviewed it, if any did."""
+    if review.triage:
+        _print_triage(review.triage, model)
+
     reviewed = len(review.reviewed_files)
-    total = reviewed + len(review.skipped_files)
+    total = reviewed + len(review.skipped_files) + len(review.generated_files)
+
+    if review.generated_files:
+        print("Not reviewed, because they are generated files or lockfiles:")
+        for path in review.generated_files:
+            print(f"  {path}")
+        print()
 
     if review.skipped_files:
         print(f"PARTIAL REVIEW: {reviewed} of {total} files reviewed. "
@@ -32,3 +43,11 @@ def print_review(review: Review) -> None:
         count = len(review.rejected_findings)
         print(f"\nRejected {count} finding{'s' if count != 1 else ''} about lines "
               "the model wasn't shown.")
+
+
+def _print_triage(triage: Triage, model: str | None) -> None:
+    by = f", reviewed by {model}" if model else ""
+    print(f"Tier: {triage.tier.value}{by}")
+    for reason in triage.reasons:
+        print(f"  {reason}")
+    print()

@@ -1,5 +1,7 @@
-"""Orchestrates: diff source + prompt -> model client -> Review.
+"""Orchestrates: diff source -> triage -> prompt -> model client -> Review.
 Records each step in the run as it happens, so a failed run keeps what it got."""
+
+from collections.abc import Iterable, Mapping
 
 from pydantic import ValidationError
 
@@ -8,13 +10,21 @@ from pr_reviewer.diff import number_lines, split_by_file
 from pr_reviewer.errors import ContextWindowExceededError, PRReviewerError
 from pr_reviewer.grounding import split_grounded
 from pr_reviewer.runs import RunRecord
-from pr_reviewer.schema import Review, ReviewResult
+from pr_reviewer.schema import FileClass, Review, ReviewResult, Tier
 from pr_reviewer.sources.base import DiffSource
+from pr_reviewer.triage import next_to_drop, triage
 
 
 def review(
-    source: DiffSource, client: ModelClient, system_prompt: str, run: RunRecord
+    source: DiffSource,
+    clients: Mapping[Tier, ModelClient],
+    system_prompt: str,
+    run: RunRecord,
+    *,
+    high_risk_paths: Iterable[str],
 ) -> Review:
+    """Reviews with the client for the diff's tier. `clients` needs one for
+    the light and full tiers."""
     snapshot = source.fetch()
     run.source = snapshot.source
     run.head_sha = snapshot.head_sha
@@ -25,16 +35,32 @@ def review(
     if not files:
         raise PRReviewerError("The diff is empty, so there is nothing to review.")
 
+    triaged = triage(files, high_risk_paths)
+    generated = [f.path for f in files if triaged.classes[f.path] is FileClass.GENERATED]
+    files = [f for f in files if triaged.classes[f.path] is not FileClass.GENERATED]
+    if triaged.tier is Tier.SKIP:
+        return Review(
+            findings=[],
+            reviewed_files=[],
+            skipped_files=[],
+            generated_files=generated,
+            triage=triaged,
+        )
+
+    client = clients[triaged.tier]
+    run.model = client.model
+    run.model_digest = client.model_digest()
+
     skipped: list[str] = []
     while files:
         model_input = "".join(f.text for f in files)
         try:
             reply = client.review(system_prompt, model_input)
         except ContextWindowExceededError:
-            # Dropping the largest file first keeps the most files in the review.
-            largest = max(files, key=lambda f: len(f.text))
-            files.remove(largest)
-            skipped.append(largest.path)
+            # Low-risk files go first, so what matters most is still reviewed.
+            dropped = next_to_drop(files, triaged.classes)
+            files.remove(dropped)
+            skipped.append(dropped.path)
             continue
 
         run.model_input = model_input
@@ -56,7 +82,15 @@ def review(
             findings=grounded,
             reviewed_files=[f.path for f in files],
             skipped_files=skipped,
+            generated_files=generated,
             rejected_findings=rejected,
+            triage=triaged,
         )
 
-    return Review(findings=[], reviewed_files=[], skipped_files=skipped)
+    return Review(
+        findings=[],
+        reviewed_files=[],
+        skipped_files=skipped,
+        generated_files=generated,
+        triage=triaged,
+    )

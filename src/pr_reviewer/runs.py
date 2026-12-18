@@ -30,9 +30,10 @@ class RunRecord(BaseModel):
     system_prompt: str
     model_input: str | None = None
 
-    # How
+    # How. The model is the one picked for the review's tier.
     settings: dict[str, Any]
     settings_hash: str
+    model: str | None = None
     model_digest: str | None = None
 
     # What came back

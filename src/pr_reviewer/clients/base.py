@@ -12,6 +12,9 @@ class ModelReply:
 
 
 class ModelClient(Protocol):
+    # The model this client sends reviews to.
+    model: str
+
     def review(self, system_prompt: str, diff: str) -> ModelReply:
         """Raises ContextWindowExceededError rather than reviewing part of the diff."""
         ...

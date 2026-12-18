@@ -4,7 +4,7 @@ How this project gets from a command-line tool to the system described in
 [ADR-0002](ADRs/adr-0002-ai-code-review-system.md), one step at a time. The
 ADR decides what to build. This file decides the order and tracks progress.
 
-**Next up: step 3.**
+**Next up: step 4.**
 
 ## How to work through it
 
@@ -133,16 +133,16 @@ far fewer are rejected than in the baseline. Rejecting everything doesn't count.
 
 **Build**
 
-- [ ] Classify each file by path and type: high-risk, instructions and
+- [x] Classify each file by path and type: high-risk, instructions and
       automation (`AGENTS.md`, workflows, CODEOWNERS, tool config), decision
       document, generated, ordinary document, or code. A file that fits two
       classes gets the stricter one.
-- [ ] Let the config add high-risk paths but never remove the built-in ones.
+- [x] Let the config add high-risk paths but never remove the built-in ones.
       For settings that protect the review, the most protective value wins.
-- [ ] Give the pull request a tier (skip, light, or full) with the reasons
+- [x] Give the pull request a tier (skip, light, or full) with the reasons
       printed. When unsure, choose the higher tier. The config sets the model
       for each tier.
-- [ ] Skip generated files and lockfiles, and say so. When a diff is too big,
+- [x] Skip generated files and lockfiles, and say so. When a diff is too big,
       keep high-risk files and drop low-risk ones first. Today the largest
       file goes first, even if it matters most.
 

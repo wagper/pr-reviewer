@@ -9,9 +9,10 @@ design, or [docs/ADRs/](docs/ADRs/) for short, single-topic summaries.
 
 The design is accepted and implementation has just started. Today it is a
 command-line tool that reviews a diff with a local model and prints the
-findings. It never posts to GitHub. Findings about lines that aren't in the
-diff are dropped and counted. Expect many wrong findings from small models
-such as `gemma3`.
+findings. It never posts to GitHub. Each pull request first gets a tier
+(skip, light, or full) from what its files are and how much code changed.
+Findings about lines that aren't in the diff are dropped and counted. Expect
+many wrong findings from small models such as `gemma3`.
 
 ## Usage
 
@@ -41,7 +42,49 @@ max_answer_tokens = 4096
 timeout_seconds = 600
 ```
 
-`--model <name>` overrides the file for a single run.
+Two more are optional:
+
+```toml
+light_model = "gemma3:1b"          # for light reviews; unset means `model`
+high_risk_paths = ["payments/*"]   # added to the built-in list, see Triage
+```
+
+`--model <name>` overrides the file for a single run, for every tier.
+
+### Triage
+
+Before anything is sent to a model, each changed file gets a class from its
+path, and the pull request gets a tier. The output starts with the tier and
+the reasons for it.
+
+| Tier | When | Model |
+| --- | --- | --- |
+| full | Any high-risk file, instruction or automation file (`AGENTS.md`, workflows, `CODEOWNERS`, build and tool config), or decision document (ADRs, RFCs, API contracts). Or 50 or more changed lines of code. Or a diff that doesn't name its files. | `model` |
+| light | Anything else that changes code or documents | `light_model` |
+| skip | Only generated files and lockfiles | none |
+
+Generated files and lockfiles are never sent to the model, and the review
+lists them. When a diff is too big for the model, files are left out lowest
+risk first: documents, then code, then decision documents, then instruction
+and automation files. High-risk files go last.
+
+The built-in high-risk paths cover authentication, sessions, secrets, and
+cryptography (`BUILT_IN_HIGH_RISK` in
+[config.py](src/pr_reviewer/config.py)). `high_risk_paths` adds to them and
+can't remove any: for settings that protect the review, the most protective
+value wins.
+
+Patterns read like `.gitignore`, but match more when in doubt:
+
+- Without a `/`, a pattern matches any file or folder whose name fits it, at
+  any depth: `*.sql`, `migrations`.
+- With a `/`, it matches from the root of the repository, including
+  everything in a matching folder: `payments/*`, `src/billing`.
+- `*` also matches across folders, and case is ignored.
+
+Triage reads only paths and sizes. A risky change in an ordinarily named
+file, such as a security fix in `utils.py`, gets a light review. A model that
+scores risk comes later.
 
 ### Saved runs
 

@@ -7,7 +7,7 @@ from pr_reviewer.clients.ollama import OllamaClient
 from pr_reviewer.config import Settings
 from pr_reviewer.errors import ContextWindowExceededError, PRReviewerError
 
-SETTINGS = Settings(model="m", context_tokens=8000, max_answer_tokens=1000)
+SETTINGS = Settings(model="not-this-one", context_tokens=8000, max_answer_tokens=1000)
 
 
 def answer(content: str = '{"findings": []}', **overrides) -> httpx.Response:
@@ -33,7 +33,7 @@ def ollama(monkeypatch):
             return reply
 
         monkeypatch.setattr(httpx, "request", request)
-        client = OllamaClient(SETTINGS)
+        client = OllamaClient(SETTINGS, "m")
         return client.model_digest() if call == "digest" else client.review("p", "d")
 
     run.sent = sent

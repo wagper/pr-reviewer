@@ -11,11 +11,12 @@ from pr_reviewer.schema import ReviewResult
 
 
 class OllamaClient:
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, model: str) -> None:
         self.settings = settings
+        self.model = model
 
     def review(self, system_prompt: str, diff: str) -> ModelReply:
-        model = self.settings.model
+        model = self.model
         response = self._send("POST", "/api/chat", json={
             "model": model,
             "messages": [
@@ -55,7 +56,7 @@ class OllamaClient:
     def model_digest(self) -> str | None:
         response = self._send("GET", "/api/tags")
         _raise_for_error(response)
-        names = {self.settings.model, f"{self.settings.model}:latest"}
+        names = {self.model, f"{self.model}:latest"}
         for model in response.json().get("models", []):
             if model.get("name") in names:
                 return model.get("digest")

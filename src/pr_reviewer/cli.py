@@ -3,6 +3,7 @@
 import argparse
 import sys
 import time
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -15,7 +16,7 @@ from pr_reviewer.prompts import SYSTEM_PROMPT
 from pr_reviewer.report import print_review
 from pr_reviewer.reviewer import review
 from pr_reviewer.runs import RunRecord, load_run, new_run, save_run
-from pr_reviewer.schema import Review
+from pr_reviewer.schema import Review, Tier
 from pr_reviewer.sources.base import DiffSource
 from pr_reviewer.sources.github import GitHubPRDiffSource
 from pr_reviewer.sources.local import LocalFileDiffSource
@@ -23,7 +24,9 @@ from pr_reviewer.sources.recorded import RecordedRunSource
 
 
 def _add_settings_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--model", help="Ollama model; overrides the config file")
+    parser.add_argument(
+        "--model", help="Ollama model for every tier; overrides the config file"
+    )
     parser.add_argument(
         "--config",
         type=Path,
@@ -69,7 +72,7 @@ def main() -> None:
             source = RecordedRunSource(previous)
             system_prompt = previous.system_prompt
         else:
-            settings = load_settings(args.config, {"model": args.model})
+            settings = _settings(args)
             if args.command == "review-file":
                 source = LocalFileDiffSource(args.diff_file)
             else:
@@ -79,29 +82,50 @@ def main() -> None:
         run = new_run(
             settings, system_prompt, rerun_of=previous.id if previous else None
         )
-        print_review(_recorded_review(source, OllamaClient(settings), run, previous))
+        result = _recorded_review(
+            source, _clients(settings), settings.high_risk_paths, run, previous
+        )
+        print_review(result, run.model)
     except PRReviewerError as exc:
         sys.exit(f"error: {exc}")
 
 
+def _settings(args: argparse.Namespace) -> Settings:
+    # --model is for one run, so it replaces the model of every tier.
+    return load_settings(args.config, {"model": args.model, "light_model": args.model})
+
+
+def _clients(settings: Settings) -> dict[Tier, ModelClient]:
+    """A client for each tier that sends anything to a model."""
+    return {
+        Tier.LIGHT: OllamaClient(settings, settings.light_model or settings.model),
+        Tier.FULL: OllamaClient(settings, settings.model),
+    }
+
+
 def _recorded_review(
     source: DiffSource,
-    client: ModelClient,
+    clients: Mapping[Tier, ModelClient],
+    high_risk_paths: Iterable[str],
     run: RunRecord,
     previous: RunRecord | None,
 ) -> Review:
     started = time.monotonic()
     try:
-        run.model_digest = client.model_digest()
-        if previous and previous.model_digest != run.model_digest:
-            print("warning: the model has changed since that run.", file=sys.stderr)
-        run.review = review(source, client, run.system_prompt, run)
+        run.review = review(
+            source, clients, run.system_prompt, run, high_risk_paths=high_risk_paths
+        )
         return run.review
     except BaseException as exc:
         run.error = str(exc) or type(exc).__name__
         raise
     finally:
         run.duration_seconds = round(time.monotonic() - started, 3)
+        # Checked afterwards because triage picks the model. A skipped review
+        # has no model to compare.
+        before = previous.model_digest if previous else None
+        if before and run.model_digest and before != run.model_digest:
+            print("warning: the model has changed since that run.", file=sys.stderr)
         print(f"Saved run: {save_run(run)}", file=sys.stderr)
 
 

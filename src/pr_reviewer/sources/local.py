@@ -1,15 +1,17 @@
 from pathlib import Path
 
 from pr_reviewer.errors import PRReviewerError
+from pr_reviewer.sources.base import Snapshot
 
 
 class LocalFileDiffSource:
     def __init__(self, path: Path) -> None:
         self.path = path
 
-    def fetch(self) -> str:
+    def fetch(self) -> Snapshot:
         try:
             # Diffs can include files in any encoding.
-            return self.path.read_text(encoding="utf-8", errors="replace")
+            diff = self.path.read_text(encoding="utf-8", errors="replace")
         except OSError as exc:
             raise PRReviewerError(f"Cannot read {self.path}: {exc.strerror}") from exc
+        return Snapshot(diff=diff, source=str(self.path))

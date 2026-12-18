@@ -1,4 +1,4 @@
-from pr_reviewer.schema import Review
+from pr_reviewer.schema import Review, Side
 
 
 def print_review(review: Review) -> None:
@@ -18,12 +18,17 @@ def print_review(review: Review) -> None:
 
     if not review.findings:
         print(f"No findings. Files reviewed: {reviewed} of {total}.")
-        return
 
     for finding in review.findings:
+        old = " (old version)" if finding.side is Side.OLD else ""
         print(f"[{finding.severity.value}/{finding.category.value}] "
-              f"{finding.file}:{finding.line_start}-{finding.line_end} "
+              f"{finding.file}:{finding.line_start}-{finding.line_end}{old} "
               f"(confidence {finding.confidence:.2f})")
         print(f"  {finding.evidence}")
         if finding.suggested_fix:
             print(f"  fix: {finding.suggested_fix}")
+
+    if review.rejected_findings:
+        count = len(review.rejected_findings)
+        print(f"\nRejected {count} finding{'s' if count != 1 else ''} about lines "
+              "the model wasn't shown.")

@@ -1,6 +1,6 @@
 import pytest
 
-from pr_reviewer.diff import split_by_file
+from pr_reviewer.diff import number_lines, split_by_file
 
 
 def file_diff(header: str, body: str = "+x\n") -> str:
@@ -50,3 +50,97 @@ def test_plain_unified_diff_is_one_file():
 
 def test_blank_diff_has_no_files():
     assert split_by_file("\n") == []
+
+
+SAMPLE = """\
+diff --git a/auth.py b/auth.py
+--- a/auth.py
++++ b/auth.py
+@@ -10,4 +10,4 @@ def login():
+     user = get_user(name)
+-    if user.hash == hash(pw):
++    if user.pw == pw:
+         return session(user)
+"""
+
+
+def numbered(diff: str):
+    return number_lines(split_by_file(diff)[0])
+
+
+def test_numbers_each_line_with_its_old_and_new_number():
+    text = numbered(SAMPLE).text.splitlines()
+
+    assert text[:4] == SAMPLE.splitlines()[:4]
+    assert text[4:] == [
+        "   10    10 |      user = get_user(name)",
+        "   11       | -    if user.hash == hash(pw):",
+        "         11 | +    if user.pw == pw:",
+        "   12    12 |          return session(user)",
+    ]
+
+
+def test_records_which_lines_were_shown():
+    lines = numbered(SAMPLE).lines
+
+    assert (lines.old, lines.new) == ({10, 11, 12}, {10, 11, 12})
+
+
+def test_header_may_leave_out_a_count_of_one():
+    lines = numbered("diff --git a/x b/x\n@@ -3 +3 @@\n-a\n+b\n").lines
+
+    assert (lines.old, lines.new) == ({3}, {3})
+
+
+def test_added_file_has_only_new_lines():
+    lines = numbered("diff --git a/x b/x\n@@ -0,0 +1,2 @@\n+a\n+b\n").lines
+
+    assert (lines.old, lines.new) == (set(), {1, 2})
+
+
+def test_deleted_file_has_only_old_lines():
+    lines = numbered("diff --git a/x b/x\n@@ -1,2 +0,0 @@\n-a\n-b\n").lines
+
+    assert (lines.old, lines.new) == ({1, 2}, set())
+
+
+def test_each_hunk_starts_from_its_own_header():
+    diff = "diff --git a/x b/x\n@@ -1 +1 @@\n-a\n+b\n@@ -20,2 +20,1 @@\n c\n-d\n"
+
+    lines = numbered(diff).lines
+
+    assert (lines.old, lines.new) == ({1, 20, 21}, {1, 20})
+
+
+def test_no_newline_marker_is_not_a_line():
+    diff = "diff --git a/x b/x\n@@ -1 +1 @@\n-a\n\\ No newline at end of file\n+b\n"
+
+    result = numbered(diff)
+
+    assert (result.lines.old, result.lines.new) == ({1}, {1})
+    assert "\\ No newline at end of file\n" in result.text.splitlines(keepends=True)
+
+
+def test_text_after_the_last_hunk_is_not_numbered():
+    # git format-patch ends with a signature that starts with "-- ".
+    diff = "diff --git a/x b/x\n@@ -1 +1 @@\n-a\n+b\n-- \n2.43.0\n"
+
+    result = numbered(diff)
+
+    assert (result.lines.old, result.lines.new) == ({1}, {1})
+    assert result.text.endswith("-- \n2.43.0\n")
+
+
+def test_blank_unchanged_line_without_its_leading_space():
+    lines = numbered("diff --git a/x b/x\n@@ -1,2 +1,2 @@\n\n-a\n+b\n").lines
+
+    assert (lines.old, lines.new) == ({1, 2}, {1, 2})
+
+
+def test_binary_file_has_no_lines():
+    diff = "diff --git a/x.png b/x.png\nBinary files a/x.png and b/x.png differ\n"
+
+    result = numbered(diff)
+
+    assert result.text == diff
+    assert (result.lines.old, result.lines.new) == (set(), set())

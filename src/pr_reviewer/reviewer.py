@@ -4,8 +4,9 @@ Records each step in the run as it happens, so a failed run keeps what it got.""
 from pydantic import ValidationError
 
 from pr_reviewer.clients.base import ModelClient
-from pr_reviewer.diff import split_by_file
+from pr_reviewer.diff import number_lines, split_by_file
 from pr_reviewer.errors import ContextWindowExceededError, PRReviewerError
+from pr_reviewer.grounding import split_grounded
 from pr_reviewer.runs import RunRecord
 from pr_reviewer.schema import Review, ReviewResult
 from pr_reviewer.sources.base import DiffSource
@@ -20,7 +21,7 @@ def review(
     run.base_sha = snapshot.base_sha
     run.diff = snapshot.diff
 
-    files = split_by_file(snapshot.diff)
+    files = [number_lines(f) for f in split_by_file(snapshot.diff)]
     if not files:
         raise PRReviewerError("The diff is empty, so there is nothing to review.")
 
@@ -50,10 +51,12 @@ def review(
             raise PRReviewerError(
                 "The model returned findings in an invalid format."
             ) from exc
+        grounded, rejected = split_grounded(result.findings, files)
         return Review(
-            findings=result.findings,
+            findings=grounded,
             reviewed_files=[f.path for f in files],
             skipped_files=skipped,
+            rejected_findings=rejected,
         )
 
     return Review(findings=[], reviewed_files=[], skipped_files=skipped)

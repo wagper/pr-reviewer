@@ -4,7 +4,7 @@ How this project gets from a command-line tool to the system described in
 [ADR-0002](ADRs/adr-0002-ai-code-review-system.md), one step at a time. The
 ADR decides what to build. This file decides the order and tracks progress.
 
-**Next up: step 1.**
+**Next up: step 2.**
 
 ## How to work through it
 
@@ -12,9 +12,11 @@ Each checkbox under "Build" is about one pull request. For each one:
 
 1. Read the ADR section listed for the step.
 2. Create a branch, such as `step-1-config`.
-3. Claude explains the idea, then writes the structure and failing tests.
-4. You write the part marked **You write** until the tests pass.
-5. Claude reviews it. Check each comment, and push back on the wrong ones.
+3. Claude writes the structure and the tests.
+4. Claude asks whether you want to write the part marked **You write**. If you
+   do, write it until the tests pass and Claude reviews it. If not, Claude
+   writes it.
+5. Check Claude's work and comments, and push back on the wrong ones.
 6. Open a pull request that links the ADR section and says why, not only what.
 7. Tick the box in this file in the same pull request.
 

@@ -3,9 +3,10 @@
 ## Plan
 
 [docs/PLAN.md](docs/PLAN.md) holds the build order, progress, and how the
-work is split. Read it when asked to continue or pick the next step. The
-user writes the parts marked **You write**: set up the structure and failing
-tests for those, then stop and let them write it.
+work is split. Read it when asked to continue or pick the next step.
+
+Parts marked **You write** are offers. Before leaving one unwritten, ask the
+user whether they want to write it, and write it yourself if they don't.
 
 ## Decisions
 

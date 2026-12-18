@@ -1,5 +1,7 @@
 """Every review is saved with enough to repeat it and judge it later."""
 
+import hashlib
+import json
 import secrets
 from datetime import UTC, datetime
 from pathlib import Path
@@ -43,7 +45,10 @@ class RunRecord(BaseModel):
 
 def settings_hash(settings: dict[str, Any]) -> str:
     """A SHA-256 hex digest that depends only on the settings' contents."""
-    raise NotImplementedError
+    # sort_keys sorts nested dicts too. Python's own hash() would differ
+    # between processes.
+    canonical = json.dumps(settings, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()
 
 
 def new_run(

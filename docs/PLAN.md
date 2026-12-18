@@ -69,7 +69,7 @@ run. Step 6 needs that history, and it can't be recreated later.
       timeout. A misspelled setting is an error, not ignored. These are all
       preferences; settings that protect the review follow a stricter rule,
       added in step 3.
-- [ ] Saved runs. Each run, including a failed one, writes a JSON file to
+- [x] Saved runs. Each run, including a failed one, writes a JSON file to
       `runs/`. It holds enough to repeat and judge the run after the pull
       request has changed:
   - **Input:** exactly what the model was sent, the original diff, pull

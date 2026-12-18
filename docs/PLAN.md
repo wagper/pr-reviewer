@@ -4,7 +4,7 @@ How this project gets from a command-line tool to the system described in
 [ADR-0002](ADRs/adr-0002-ai-code-review-system.md), one step at a time. The
 ADR decides what to build. This file decides the order and tracks progress.
 
-**Next up: step 0.**
+**Next up: step 1.**
 
 ## How to work through it
 
@@ -45,7 +45,7 @@ Two rules apply to every step:
 
 - [x] GitHub Actions workflow that runs `uv run pytest` and
       `uv run mypy src` on every pull request and on pushes to `main`
-- [ ] Protect `main`: require a pull request and a passing workflow
+- [x] Protect `main`: require a pull request and a passing workflow
       (GitHub → Settings → Branches)
 
 **You write:** the workflow file. It is short and a good first one.
@@ -63,7 +63,7 @@ run. Step 6 needs that history, and it can't be recreated later.
 
 **Build**
 
-- [ ] Config file, `pr-reviewer.toml`. Built-in defaults, then the file, then
+- [x] Config file, `pr-reviewer.toml`. Built-in defaults, then the file, then
       command-line flags; the most specific one wins. Covers what is
       hard-coded today: model, Ollama address, context size, answer limit,
       timeout. A misspelled setting is an error, not ignored. These are all

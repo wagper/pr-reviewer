@@ -1,0 +1,45 @@
+from pr_reviewer.clients.base import ModelReply
+from pr_reviewer.config import Settings
+from pr_reviewer.errors import ContextWindowExceededError
+from pr_reviewer.runs import RunRecord, new_run
+from pr_reviewer.sources.base import Snapshot
+
+NO_FINDINGS = '{"findings": []}'
+
+
+class FakeSource:
+    def __init__(self, diff: str, source: str = "test.diff") -> None:
+        self.snapshot = Snapshot(diff=diff, source=source)
+
+    def fetch(self) -> Snapshot:
+        return self.snapshot
+
+
+class FakeClient:
+    """Answers with a canned reply, and refuses diffs longer than max_chars."""
+
+    def __init__(
+        self,
+        max_chars: int = 100_000,
+        answer: str = NO_FINDINGS,
+        complete: bool = True,
+        digest: str | None = "sha256:abc",
+    ) -> None:
+        self.max_chars = max_chars
+        self.answer = answer
+        self.complete = complete
+        self.digest = digest
+        self.sent: str | None = None
+
+    def review(self, system_prompt: str, diff: str) -> ModelReply:
+        if len(diff) > self.max_chars:
+            raise ContextWindowExceededError
+        self.sent = diff
+        return ModelReply(self.answer, self.complete, prompt_tokens=10, answer_tokens=5)
+
+    def model_digest(self) -> str | None:
+        return self.digest
+
+
+def make_run() -> RunRecord:
+    return new_run(Settings(), "prompt")

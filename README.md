@@ -42,6 +42,22 @@ timeout_seconds = 600
 
 `--model <name>` overrides the file for a single run.
 
+### Saved runs
+
+Every review, including a failed one, is saved to `runs/` in the current
+folder. A run holds the diff, the PR's commits, exactly what the model was
+sent, the model's digest, the settings, the raw answer, and timing. `runs/`
+ignores itself in git, because it holds other people's code.
+
+```bash
+# Repeat a saved run with its own diff, prompt, and settings
+uv run pr-reviewer rerun runs/<id>.json
+```
+
+`review-pr` uses GitHub's API, which allows 60 requests an hour without a
+token (each review uses two). Set `GITHUB_TOKEN` for more, or for private
+repos.
+
 ## Development
 
 ```bash

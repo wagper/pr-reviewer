@@ -1,0 +1,81 @@
+"""Every review is saved with enough to repeat it and judge it later."""
+
+import secrets
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel, ValidationError
+
+from pr_reviewer.config import Settings
+from pr_reviewer.errors import PRReviewerError
+from pr_reviewer.schema import Review
+
+RUNS_DIR = Path("runs")
+
+
+class RunRecord(BaseModel):
+    id: str
+    started_at: datetime
+    duration_seconds: float | None = None
+    rerun_of: str | None = None
+
+    # What was reviewed, and exactly what the model was sent
+    source: str | None = None
+    head_sha: str | None = None
+    base_sha: str | None = None
+    diff: str | None = None
+    system_prompt: str
+    model_input: str | None = None
+
+    # How
+    settings: dict[str, Any]
+    settings_hash: str
+    model_digest: str | None = None
+
+    # What came back
+    raw_answer: str | None = None
+    review: Review | None = None
+    error: str | None = None
+    prompt_tokens: int | None = None
+    answer_tokens: int | None = None
+
+
+def settings_hash(settings: dict[str, Any]) -> str:
+    """A SHA-256 hex digest that depends only on the settings' contents."""
+    raise NotImplementedError
+
+
+def new_run(
+    settings: Settings, system_prompt: str, rerun_of: str | None = None
+) -> RunRecord:
+    started_at = datetime.now(UTC)
+    values = settings.model_dump(mode="json")
+    return RunRecord(
+        id=f"{started_at:%Y%m%dT%H%M%SZ}-{secrets.token_hex(3)}",
+        started_at=started_at,
+        rerun_of=rerun_of,
+        system_prompt=system_prompt,
+        settings=values,
+        settings_hash=settings_hash(values),
+    )
+
+
+def save_run(run: RunRecord, folder: Path = RUNS_DIR) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    # Runs contain other people's code, so keep them out of any git repo.
+    ignore = folder / ".gitignore"
+    if not ignore.exists():
+        ignore.write_text("*\n")
+    path = folder / f"{run.id}.json"
+    path.write_text(run.model_dump_json(indent=2))
+    return path
+
+
+def load_run(path: Path) -> RunRecord:
+    try:
+        return RunRecord.model_validate_json(path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise PRReviewerError(f"Cannot read {path}: {exc.strerror}") from exc
+    except ValidationError as exc:
+        raise PRReviewerError(f"{path} is not a saved run.") from exc

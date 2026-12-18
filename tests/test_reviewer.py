@@ -1,28 +1,8 @@
 import pytest
 
-from pr_reviewer.errors import ContextWindowExceededError, PRReviewerError
+from fakes import FakeClient, FakeSource, make_run
+from pr_reviewer.errors import PRReviewerError
 from pr_reviewer.reviewer import review
-from pr_reviewer.schema import ReviewResult
-
-
-class FakeSource:
-    def __init__(self, diff: str) -> None:
-        self.diff = diff
-
-    def fetch(self) -> str:
-        return self.diff
-
-
-class FakeClient:
-    def __init__(self, max_chars: int) -> None:
-        self.max_chars = max_chars
-        self.reviewed_diff: str | None = None
-
-    def review(self, system_prompt: str, diff: str) -> ReviewResult:
-        if len(diff) > self.max_chars:
-            raise ContextWindowExceededError
-        self.reviewed_diff = diff
-        return ReviewResult(findings=[])
 
 
 def file_diff(path: str, size: int) -> str:
@@ -33,11 +13,11 @@ DIFF = file_diff("a.py", 10) + file_diff("uv.lock", 5000) + file_diff("b.py", 10
 
 
 def test_reviews_every_file_when_the_diff_fits():
-    client = FakeClient(max_chars=100_000)
+    client = FakeClient()
 
-    result = review(FakeSource(DIFF), client)
+    result = review(FakeSource(DIFF), client, "prompt", make_run())
 
-    assert client.reviewed_diff == DIFF
+    assert client.sent == DIFF
     assert result.reviewed_files == ["a.py", "uv.lock", "b.py"]
     assert result.skipped_files == []
 
@@ -45,15 +25,15 @@ def test_reviews_every_file_when_the_diff_fits():
 def test_skips_the_largest_file_and_names_it():
     client = FakeClient(max_chars=500)
 
-    result = review(FakeSource(DIFF), client)
+    result = review(FakeSource(DIFF), client, "prompt", make_run())
 
-    assert client.reviewed_diff == file_diff("a.py", 10) + file_diff("b.py", 10)
+    assert client.sent == file_diff("a.py", 10) + file_diff("b.py", 10)
     assert result.reviewed_files == ["a.py", "b.py"]
     assert result.skipped_files == ["uv.lock"]
 
 
 def test_reports_every_file_as_skipped_when_none_fit():
-    result = review(FakeSource(DIFF), FakeClient(max_chars=0))
+    result = review(FakeSource(DIFF), FakeClient(max_chars=0), "prompt", make_run())
 
     assert result.reviewed_files == []
     assert sorted(result.skipped_files) == ["a.py", "b.py", "uv.lock"]
@@ -61,4 +41,31 @@ def test_reports_every_file_as_skipped_when_none_fit():
 
 def test_empty_diff_is_an_error():
     with pytest.raises(PRReviewerError, match="empty"):
-        review(FakeSource(""), FakeClient(max_chars=100))
+        review(FakeSource(""), FakeClient(), "prompt", make_run())
+
+
+def test_records_the_input_and_exactly_what_the_model_was_sent():
+    run = make_run()
+
+    review(FakeSource(DIFF), FakeClient(max_chars=500), "prompt", run)
+
+    assert run.diff == DIFF
+    assert run.source == "test.diff"
+    assert run.model_input == file_diff("a.py", 10) + file_diff("b.py", 10)
+    assert (run.raw_answer, run.prompt_tokens, run.answer_tokens) == (
+        '{"findings": []}', 10, 5)
+
+
+@pytest.mark.parametrize(
+    ("client", "message"),
+    [
+        (FakeClient(answer="not json"), "invalid format"),
+        (FakeClient(answer='{"findings": [', complete=False), "max_answer_tokens"),
+    ],
+)
+def test_bad_answers_fail_but_keep_the_raw_answer(client, message):
+    run = make_run()
+
+    with pytest.raises(PRReviewerError, match=message):
+        review(FakeSource(DIFF), client, "prompt", run)
+    assert run.raw_answer == client.answer

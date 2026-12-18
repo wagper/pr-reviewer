@@ -5,8 +5,9 @@
 [docs/PLAN.md](docs/PLAN.md) holds the build order, progress, and how the
 work is split. Read it when asked to continue or pick the next step.
 
-Parts marked **You write** are offers. Before leaving one unwritten, ask the
-user whether they want to write it, and write it yourself if they don't.
+Write every part of a step yourself, including the part marked **Core
+logic**. When handing the work over, say where that part is, because it is
+what the user should review most closely.
 
 ## Decisions
 

@@ -27,7 +27,20 @@ git diff > my.diff
 uv run pr-reviewer review-file my.diff
 ```
 
-Add `--model <name>` to use another Ollama model.
+### Settings
+
+Put any of these in a `pr-reviewer.toml` file in the folder you run from, or
+pass another file with `--config`. These are the defaults:
+
+```toml
+model = "gemma3"
+ollama_url = "http://localhost:11434"
+context_tokens = 32768      # shared by the diff and the answer
+max_answer_tokens = 4096
+timeout_seconds = 600
+```
+
+`--model <name>` overrides the file for a single run.
 
 ## Development
 

@@ -3,8 +3,11 @@ import json
 import httpx
 import pytest
 
-from pr_reviewer.clients.ollama import MAX_ANSWER_TOKENS, OllamaClient
+from pr_reviewer.clients.ollama import OllamaClient
+from pr_reviewer.config import Settings
 from pr_reviewer.errors import ContextWindowExceededError, PRReviewerError
+
+SETTINGS = Settings(model="m", context_tokens=8000, max_answer_tokens=1000)
 
 
 def answer(content: str = '{"findings": []}', **overrides) -> httpx.Response:
@@ -25,7 +28,7 @@ def ollama(monkeypatch):
             return reply
 
         monkeypatch.setattr(httpx, "post", post)
-        return OllamaClient(model="m").review("prompt", "diff")
+        return OllamaClient(SETTINGS).review("prompt", "diff")
 
     run.sent = sent
     return run
@@ -34,6 +37,13 @@ def ollama(monkeypatch):
 def test_returns_findings_and_forbids_silent_truncation(ollama):
     assert ollama(answer()).findings == []
     assert ollama.sent["truncate"] is False
+
+
+def test_sends_the_configured_limits(ollama):
+    ollama(answer())
+
+    assert ollama.sent["model"] == "m"
+    assert ollama.sent["options"] == {"num_ctx": 8000, "num_predict": 1000}
 
 
 def test_oversized_diff_exceeds_the_window(ollama):
@@ -56,7 +66,7 @@ def test_window_filling_up_during_the_answer_exceeds_the_window(ollama):
 
 def test_answer_hitting_our_own_limit_is_not_a_window_problem(ollama):
     with pytest.raises(PRReviewerError, match="did not finish") as exc:
-        ollama(answer("{", done_reason="length", eval_count=MAX_ANSWER_TOKENS))
+        ollama(answer("{", done_reason="length", eval_count=1000))
     assert not isinstance(exc.value, ContextWindowExceededError)
 
 

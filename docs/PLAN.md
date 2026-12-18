@@ -4,7 +4,7 @@ How this project gets from a command-line tool to the system described in
 [ADR-0002](ADRs/adr-0002-ai-code-review-system.md), one step at a time. The
 ADR decides what to build. This file decides the order and tracks progress.
 
-**Next up: step 1.**
+**Next up: step 2.**
 
 ## How to work through it
 
@@ -12,11 +12,11 @@ Each checkbox under "Build" is about one pull request. For each one:
 
 1. Read the ADR section listed for the step.
 2. Create a branch, such as `step-1-config`.
-3. Claude explains the idea, then writes the structure and failing tests.
-4. You write the part marked **You write** until the tests pass.
-5. Claude reviews it. Check each comment, and push back on the wrong ones.
-6. Open a pull request that links the ADR section and says why, not only what.
-7. Tick the box in this file in the same pull request.
+3. Claude writes the code and the tests.
+4. Review it, starting with the part marked **Core logic**, where the step's
+   main decisions are. Push back on anything wrong.
+5. Open a pull request that links the ADR section and says why, not only what.
+6. Tick the box in this file in the same pull request.
 
 To pick it up in a new session, say: *"Let's do the next step in
 docs/PLAN.md."*
@@ -48,7 +48,7 @@ Two rules apply to every step:
 - [x] Protect `main`: require a pull request and a passing workflow
       (GitHub → Settings → Branches)
 
-**You write:** the workflow file. It is short and a good first one.
+**Core logic:** the workflow file.
 
 **Done when:** a pull request with a deliberately broken test can't be merged.
 
@@ -83,7 +83,7 @@ run. Step 6 needs that history, and it can't be recreated later.
 
   `runs/` stays out of git because it can contain other people's code.
 
-**You write:** the function that merges the layers, and the settings hash.
+**Core logic:** the function that merges the layers, and the settings hash.
 The same settings must always give the same hash, whatever order they are in.
 
 **Not configurable:** naming skipped files, and never posting to GitHub.
@@ -114,7 +114,7 @@ were saved, so measure it again first and use the result as the baseline.
       outside the diff; step 5 adds more. Save them in the run and print how
       many were rejected.
 
-**You write:** the parser for hunk headers such as `@@ -10,7 +10,7 @@`. Watch
+**Core logic:** the parser for hunk headers such as `@@ -10,7 +10,7 @@`. Watch
 for headers with no count, and for files that are only added or deleted.
 
 **What it won't catch:** a wrong claim about a real line. That needs a second
@@ -146,7 +146,7 @@ far fewer are rejected than in the baseline. Rejecting everything doesn't count.
       keep high-risk files and drop low-risk ones first. Today the largest
       file goes first, even if it matters most.
 
-**You write:** the rules that turn file classes and size into a tier.
+**Core logic:** the rules that turn file classes and size into a tier.
 
 **Leave for later:** the small model that scores risk. It needs step 6 to set
 its thresholds.
@@ -184,7 +184,7 @@ of a fresh list.
       new problem with the same code and category can still match a dismissed
       one.
 
-**You write:** the fingerprint function, then the matching. The fingerprint
+**Core logic:** the fingerprint function, then the matching. The fingerprint
 tests move the code, reword the finding, and change its category. The matching
 tests put two different problems on the same line.
 
@@ -213,7 +213,7 @@ needs labelled examples from step 6.
 - [ ] Review a pull request that is too big in several passes instead of
       dropping files
 
-**You write:** the part that picks what fits in the budget, best first.
+**Core logic:** the part that picks what fits in the budget, best first.
 
 **Done when:** the model can see a function's full body when only one line
 changed, a finding about a broken caller is kept, and a large pull request is
@@ -251,7 +251,7 @@ the project to show other people.
 - [ ] Come back to what was left for later in steps 2, 3, and 4, and keep only
       what measurably helps
 
-**You write:** the function that decides whether a finding matches the known
+**Core logic:** the function that decides whether a finding matches the known
 bug. Every number depends on it.
 
 **Keep in mind:** planted bugs show whether things got better or worse. They
@@ -290,7 +290,7 @@ saved and nothing is posted.
 - [ ] Wait for rapid pushes to settle. Only the newest push is reviewed to the
       end.
 
-**You write:** the logic that waits for pushes to settle and cancels outdated
+**Core logic:** the logic that waits for pushes to settle and cancels outdated
 work.
 
 **Done when:** five quick pushes to your test repository produce one saved
@@ -322,7 +322,7 @@ review, and restarting the service in the middle doesn't lose it.
 - [ ] Show the result as a neutral check, never as approval. It names the
       commit that was reviewed, and says so when newer code hasn't been.
 
-**You write:** the record of what has been posted. Reserve a finding before
+**Core logic:** the record of what has been posted. Reserve a finding before
 posting it, and put a hidden ID in the comment. After a crash, look for that ID
 before trying again. Only trust comments written by the app itself, or anyone
 could hide a finding by copying its ID.

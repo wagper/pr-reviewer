@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from fakes import FakeClient, FakeSource, make_run
@@ -69,3 +71,35 @@ def test_bad_answers_fail_but_keep_the_raw_answer(client, message):
     with pytest.raises(PRReviewerError, match=message):
         review(FakeSource(DIFF), client, "prompt", run)
     assert run.raw_answer == client.answer
+
+
+NUMBERED_DIFF = "diff --git a/x.py b/x.py\n@@ -1 +1,2 @@\n a\n+b\n"
+KEPT = {"file": "x.py", "line_start": 2, "line_end": 2}
+OUTSIDE = {"file": "x.py", "line_start": 40, "line_end": 40}
+
+
+def answer_with(*locations: dict) -> str:
+    findings = [
+        loc | {"category": "correctness", "severity": "high", "confidence": 0.9,
+               "evidence": "e"}
+        for loc in locations
+    ]
+    return json.dumps({"findings": findings})
+
+
+def test_sends_the_model_numbered_lines():
+    client = FakeClient()
+
+    review(FakeSource(NUMBERED_DIFF), client, "prompt", make_run())
+
+    assert "      2 | +b\n" in client.sent
+
+
+def test_separates_findings_about_lines_the_model_was_not_shown():
+    run = make_run()
+    client = FakeClient(answer=answer_with(KEPT, OUTSIDE))
+
+    result = review(FakeSource(NUMBERED_DIFF), client, "prompt", run)
+
+    assert [f.line_start for f in result.findings] == [2]
+    assert [f.line_start for f in result.rejected_findings] == [40]

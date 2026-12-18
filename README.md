@@ -9,8 +9,9 @@ design, or [docs/ADRs/](docs/ADRs/) for short, single-topic summaries.
 
 The design is accepted and implementation has just started. Today it is a
 command-line tool that reviews a diff with a local model and prints the
-findings. It never posts to GitHub. Expect many wrong findings from small
-models such as `gemma3`.
+findings. It never posts to GitHub. Findings about lines that aren't in the
+diff are dropped and counted. Expect many wrong findings from small models
+such as `gemma3`.
 
 ## Usage
 

@@ -4,7 +4,7 @@ How this project gets from a command-line tool to the system described in
 [ADR-0002](ADRs/adr-0002-ai-code-review-system.md), one step at a time. The
 ADR decides what to build. This file decides the order and tracks progress.
 
-**Next up: step 2.**
+**Next up: step 3.**
 
 ## How to work through it
 
@@ -98,19 +98,19 @@ full ADR
 
 **Goal:** drop findings about code the model was never shown.
 
-**Why now:** across four runs on one Flask pull request, 17 of the 19
-locations `gemma3` reported were not in the diff. That was counted before runs
-were saved, so measure it again first and use the result as the baseline.
+**Why now:** in 12 saved runs of `gemma3` on three pull requests, 41% of the
+reported locations were not in the diff: 93% on Flask #6176, and about 10% on
+Flask #5660 and requests #6963.
 
 **You learn:** treating model output as untrusted, parsing diffs.
 
 **Build**
 
-- [ ] Work out which lines each file in the diff covers. Add an old/new side to
+- [x] Work out which lines each file in the diff covers. Add an old/new side to
       the finding schema, so a finding can point at a deleted line.
-- [ ] Show the model those line numbers. Today it has to count them itself,
+- [x] Show the model those line numbers. Today it has to count them itself,
       so rejecting bad locations first would discard nearly everything.
-- [ ] Reject findings about code the model wasn't shown. For now that means
+- [x] Reject findings about code the model wasn't shown. For now that means
       outside the diff; step 5 adds more. Save them in the run and print how
       many were rejected.
 

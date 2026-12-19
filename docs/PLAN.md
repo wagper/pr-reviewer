@@ -136,9 +136,12 @@ far fewer are rejected than in the baseline. Rejecting everything doesn't count.
 - [x] Classify each file by path and type: high-risk, instructions and
       automation (`AGENTS.md`, workflows, CODEOWNERS, tool config), decision
       document, generated, ordinary document, or code. A file that fits two
-      classes gets the stricter one.
+      classes gets the stricter one. Nothing that belongs to one language or
+      tool is built in: a repository's config lists its own build files,
+      lockfiles, and generated code.
 - [x] Let the config add high-risk paths but never remove the built-in ones.
       For settings that protect the review, the most protective value wins.
+      The same goes for the other lists and the size limit.
 - [x] Give the pull request a tier (skip, light, or full) with the reasons
       printed. When unsure, choose the higher tier. The config sets the model
       for each tier.
@@ -151,9 +154,9 @@ far fewer are rejected than in the baseline. Rejecting everything doesn't count.
 **Leave for later:** the small model that scores risk. It needs step 6 to set
 its thresholds.
 
-**Done when:** a lockfile-only change is skipped with a reason. Changes to
-authentication files and to `AGENTS.md` always get a full review, even when the
-config has its own high-risk list.
+**Done when:** a change to only the lockfiles the config lists is skipped with
+a reason. Changes to authentication files and to `AGENTS.md` always get a full
+review, even when the config has its own lists.
 
 ## Step 4: Recognise the same finding again
 

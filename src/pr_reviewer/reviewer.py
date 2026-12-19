@@ -1,11 +1,12 @@
 """Orchestrates: diff source -> triage -> prompt -> model client -> Review.
 Records each step in the run as it happens, so a failed run keeps what it got."""
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 
 from pydantic import ValidationError
 
 from pr_reviewer.clients.base import ModelClient
+from pr_reviewer.config import Settings
 from pr_reviewer.diff import number_lines, split_by_file
 from pr_reviewer.errors import ContextWindowExceededError, PRReviewerError
 from pr_reviewer.grounding import split_grounded
@@ -21,7 +22,7 @@ def review(
     system_prompt: str,
     run: RunRecord,
     *,
-    high_risk_paths: Iterable[str],
+    settings: Settings,
 ) -> Review:
     """Reviews with the client for the diff's tier. `clients` needs one for
     the light and full tiers."""
@@ -35,7 +36,7 @@ def review(
     if not files:
         raise PRReviewerError("The diff is empty, so there is nothing to review.")
 
-    triaged = triage(files, high_risk_paths)
+    triaged = triage(files, settings)
     generated = [f.path for f in files if triaged.classes[f.path] is FileClass.GENERATED]
     files = [f for f in files if triaged.classes[f.path] is not FileClass.GENERATED]
     if triaged.tier is Tier.SKIP:

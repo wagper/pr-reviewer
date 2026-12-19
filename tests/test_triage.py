@@ -1,9 +1,9 @@
 import pytest
 
-from pr_reviewer.config import BUILT_IN_HIGH_RISK, load_settings
+from pr_reviewer.config import Settings, load_settings
 from pr_reviewer.diff import WHOLE_DIFF, NumberedFile, ShownLines
 from pr_reviewer.schema import FileClass, Tier
-from pr_reviewer.triage import FULL_REVIEW_LINES, classify, next_to_drop, triage
+from pr_reviewer.triage import classify, matches, next_to_drop, triage
 
 HIGH_RISK = FileClass.HIGH_RISK
 INSTRUCTIONS = FileClass.INSTRUCTIONS_AND_AUTOMATION
@@ -11,6 +11,11 @@ DECISION = FileClass.DECISION_DOCUMENT
 CODE = FileClass.CODE
 DOCUMENT = FileClass.DOCUMENT
 GENERATED = FileClass.GENERATED
+
+BUILT_IN = Settings()
+# The built-in lists plus lockfiles, as a repository's config would add them.
+REPO = Settings(generated_paths=("uv.lock", "package-lock.json"))
+LIMIT = REPO.full_review_lines
 
 
 def file(
@@ -26,7 +31,13 @@ def file(
 
 
 def tier_of(*files: NumberedFile):
-    return triage(files, BUILT_IN_HIGH_RISK)
+    return triage(files, REPO)
+
+
+def write_config(tmp_path, text: str):
+    path = tmp_path / "pr-reviewer.toml"
+    path.write_text(text)
+    return path
 
 
 class TestClassify:
@@ -41,29 +52,65 @@ class TestClassify:
             ("AGENTS.md", INSTRUCTIONS),
             ("packages/web/AGENTS.md", INSTRUCTIONS),
             (".github/workflows/ci.yml", INSTRUCTIONS),
-            (".github/CODEOWNERS", INSTRUCTIONS),
+            (".github/copilot-instructions.md", INSTRUCTIONS),
+            ("docs/CODEOWNERS", INSTRUCTIONS),
             (".cursor/rules/style.mdc", INSTRUCTIONS),
-            ("pyproject.toml", INSTRUCTIONS),
-            ("requirements/dev.txt", INSTRUCTIONS),
-            ("deploy/Dockerfile.prod", INSTRUCTIONS),
             ("plugins/review/skills/triage/SKILL.md", INSTRUCTIONS),
             ("pr-reviewer.toml", INSTRUCTIONS),
             ("docs/adr/0001-record-decisions.md", DECISION),
             ("docs/ADRs/adr-0002-ai-code-review-system.md", DECISION),
-            ("api/openapi.yaml", DECISION),
+            ("rfcs/0042-async-io.md", DECISION),
+            ("ops/runbooks/failover.md", DECISION),
             ("README.md", DOCUMENT),
             ("docs/guide.rst", DOCUMENT),
-            ("LICENSE", DOCUMENT),
-            ("uv.lock", GENERATED),
-            ("web/package-lock.json", GENERATED),
-            ("static/app.min.js", GENERATED),
-            ("api/user_pb2.py", GENERATED),
             ("src/app.py", CODE),
             ("assets/logo.png", CODE),
+            ("LICENSE", CODE),
         ],
     )
-    def test_classes(self, path, expected):
-        assert classify(path, BUILT_IN_HIGH_RISK) is expected
+    def test_built_in_classes(self, path, expected):
+        assert classify(path, BUILT_IN) is expected
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "pyproject.toml", "package.json", "go.mod", "Cargo.toml", "pom.xml",
+            "Makefile", "Dockerfile", ".gitlab-ci.yml", "api/openapi.yaml",
+            "uv.lock", "web/package-lock.json", "go.sum", "api/user_pb2.py",
+            "static/app.min.js",
+        ],
+    )
+    def test_nothing_that_belongs_to_one_language_or_tool_is_built_in(self, path):
+        assert classify(path, BUILT_IN) is CODE
+
+    def test_a_repository_config_gives_its_own_files_a_class(self, tmp_path):
+        config = write_config(
+            tmp_path,
+            'automation_paths = ["pyproject.toml", "package.json", "Dockerfile"]\n'
+            'decision_paths = ["api/openapi.yaml", "proto/"]\n'
+            'generated_paths = ["uv.lock", "go.sum", "*_pb2.py", "/dist/"]\n',
+        )
+        settings = load_settings(config, {})
+
+        assert {
+            path: classify(path, settings)
+            for path in [
+                "pyproject.toml", "web/package.json", "Dockerfile",
+                "api/openapi.yaml", "proto/user.proto", "uv.lock", "go.sum",
+                "api/user_pb2.py", "dist/app.js", "src/dist/app.js",
+            ]
+        } == {
+            "pyproject.toml": INSTRUCTIONS,
+            "web/package.json": INSTRUCTIONS,
+            "Dockerfile": INSTRUCTIONS,
+            "api/openapi.yaml": DECISION,
+            "proto/user.proto": DECISION,
+            "uv.lock": GENERATED,
+            "go.sum": GENERATED,
+            "api/user_pb2.py": GENERATED,
+            "dist/app.js": GENERATED,
+            "src/dist/app.js": CODE,
+        }
 
     @pytest.mark.parametrize(
         ("path", "expected"),
@@ -72,40 +119,94 @@ class TestClassify:
             ("src/auth/token_pb2.py", HIGH_RISK),  # and generated
             ("CLAUDE.md", INSTRUCTIONS),  # and a document
             ("docs/runbook.md", DECISION),  # and a document
+            ("CHANGELOG.md", DOCUMENT),  # and generated
         ],
     )
     def test_a_file_that_fits_two_classes_gets_the_stricter_one(self, path, expected):
-        assert classify(path, BUILT_IN_HIGH_RISK) is expected
+        settings = Settings(generated_paths=("*_pb2.py", "CHANGELOG.md"))
+
+        assert classify(path, settings) is expected
 
     @pytest.mark.parametrize(
-        "path",
-        ["src/license/check.py", "src/changes.py", "readme.py", "src/uv.lock/x.py"],
+        "path", ["src/auth/login.py", "AGENTS.md", "docs/adr/0001.md", "README.md"]
     )
-    def test_classes_that_reduce_review_go_by_the_file_name_only(self, path):
-        assert classify(path, ()) is CODE
+    def test_a_generated_list_that_matches_everything_hides_no_stricter_file(
+        self, path
+    ):
+        assert classify(path, Settings(generated_paths=("*",))) is not GENERATED
 
     @pytest.mark.parametrize(
-        ("pattern", "path", "matches"),
+        ("path", "expected"),
         [
-            ("payments/*", "payments/charge.py", True),
-            ("payments/*", "payments/stripe/client.py", True),
-            ("payments/*", "src/payments/charge.py", False),
-            ("payments/*", "docs/payments.md", False),
-            ("payments", "src/payments/charge.py", True),
-            ("payments/", "src/payments/charge.py", True),
-            ("src/billing", "src/billing/invoice.py", True),
-            ("**/billing/**", "billing/invoice.py", True),
-            ("**/billing/**", "src/billing/invoice.py", True),
-            ("src/**/charge.py", "src/charge.py", True),
-            ("*.sql", "db/schema/001.sql", True),
-            ("Payments/*", "payments/charge.py", True),
-            # Unlike .gitignore, a leading "/" doesn't anchor: it errs toward
-            # matching.
-            ("/payments", "src/payments/charge.py", True),
+            ("notes.md/exploit.py", CODE),
+            ("src/uv.lock/x.py", CODE),
+            ("uv.lock", GENERATED),
+            ("dist/app.js", GENERATED),
         ],
     )
-    def test_configured_high_risk_patterns(self, pattern, path, matches):
-        assert (classify(path, [pattern]) is HIGH_RISK) is matches
+    def test_lists_that_lower_review_match_folders_only_when_they_end_in_a_slash(
+        self, path, expected
+    ):
+        settings = Settings(generated_paths=("uv.lock", "dist/"))
+
+        assert classify(path, settings) is expected
+
+    def test_a_diff_that_does_not_name_its_files_is_never_generated(self):
+        assert classify(WHOLE_DIFF, Settings(generated_paths=("*",))) is CODE
+
+
+class TestMatches:
+    @pytest.mark.parametrize(
+        ("pattern", "path", "expected"),
+        [
+            # Without a "/", any depth
+            ("payments", "src/payments/charge.py", True),
+            ("payments", "payments", True),
+            ("*.sql", "db/schema/001.sql", True),
+            # With one, from the root
+            ("payments/*", "payments/charge.py", True),
+            ("payments/*", "src/payments/charge.py", False),
+            ("payments/*", "docs/payments.md", False),
+            ("/payments", "payments/charge.py", True),
+            ("/payments", "src/payments/charge.py", False),
+            ("src/billing", "src/billing/invoice.py", True),
+            # A matching folder covers everything in it
+            ("payments/*", "payments/stripe/client.py", True),
+            # "*" and "?" stay within one name, "**" spans folders
+            ("src/*.py", "src/app.py", True),
+            ("src/*.py", "src/api/app.py", False),
+            ("src/**/*.py", "src/api/app.py", True),
+            ("src/**/charge.py", "src/charge.py", True),
+            ("**/billing/**", "billing/invoice.py", True),
+            ("**/billing/**", "src/billing/invoice.py", True),
+            ("billing/**", "billing", False),
+            ("?.py", "a.py", True),
+            ("?.py", "ab.py", False),
+            # A trailing "/" means folders only
+            ("payments/", "src/payments/charge.py", True),
+            ("payments/", "payments", False),
+            # Case is ignored
+            ("Payments/*", "payments/charge.py", True),
+            ("*.sql", "db/001.SQL", True),
+        ],
+    )
+    def test_reads_patterns_like_gitignore(self, pattern, path, expected):
+        assert matches(path, pattern) is expected
+
+    @pytest.mark.parametrize(
+        ("pattern", "path", "expected"),
+        [
+            ("*.md", "docs/notes.md", True),
+            ("*.md", "notes.md/exploit.py", False),
+            ("vendor", "vendor/lib/x.go", False),
+            ("vendor/", "vendor/lib/x.go", True),
+            ("/vendor/", "src/vendor/x.go", False),
+        ],
+    )
+    def test_without_folders_only_a_trailing_slash_matches_a_folder(
+        self, pattern, path, expected
+    ):
+        assert matches(path, pattern, folders=False) is expected
 
 
 class TestTriage:
@@ -116,20 +217,27 @@ class TestTriage:
         assert result.reasons == ["only generated files and lockfiles changed"]
 
     def test_a_small_code_change_gets_a_light_review(self):
-        result = tier_of(file("src/app.py", FULL_REVIEW_LINES - 1))
+        result = tier_of(file("src/app.py", LIMIT - 1))
 
         assert result.tier is Tier.LIGHT
         assert result.reasons == [
-            f"{FULL_REVIEW_LINES - 1} changed lines of code; "
-            f"fewer than {FULL_REVIEW_LINES} get a light review"
+            f"{LIMIT - 1} changed lines of code; fewer than {LIMIT} get a light review"
         ]
 
     def test_a_tie_with_the_size_limit_gets_the_higher_tier(self):
-        assert tier_of(file("src/app.py", FULL_REVIEW_LINES)).tier is Tier.FULL
+        assert tier_of(file("src/app.py", LIMIT)).tier is Tier.FULL
+
+    def test_the_size_limit_comes_from_the_settings(self):
+        result = triage([file("src/app.py", 10)], Settings(full_review_lines=10))
+
+        assert result.tier is Tier.FULL
+        assert result.reasons == [
+            "10 changed lines of code; 10 or more get a full review"
+        ]
 
     def test_code_lines_add_up_across_files(self):
-        half = FULL_REVIEW_LINES // 2
-        files = (file("a.py", half), file("b.py", FULL_REVIEW_LINES - half))
+        half = LIMIT // 2
+        files = (file("a.py", half), file("b.py", LIMIT - half))
 
         assert tier_of(*files).tier is Tier.FULL
 
@@ -158,15 +266,21 @@ class TestTriage:
 
         assert result.tier is Tier.FULL
 
+    @pytest.mark.parametrize(
+        "config",
+        [
+            'high_risk_paths = ["payments/*"]',
+            'automation_paths = ["Makefile"]',
+            'generated_paths = ["*"]',
+        ],
+    )
     @pytest.mark.parametrize("path", ["src/auth/login.py", "AGENTS.md"])
-    def test_auth_and_agent_instructions_keep_a_full_review_with_a_config_list(
-        self, tmp_path, path
+    def test_auth_and_agent_instructions_keep_a_full_review_whatever_the_config(
+        self, tmp_path, config, path
     ):
-        config = tmp_path / "pr-reviewer.toml"
-        config.write_text('high_risk_paths = ["payments/*"]')
-        settings = load_settings(config, {})
+        settings = load_settings(write_config(tmp_path, config), {})
 
-        assert triage([file(path, 1)], settings.high_risk_paths).tier is Tier.FULL
+        assert triage([file(path, 1)], settings).tier is Tier.FULL
 
     def test_reasons_name_the_files_by_class(self):
         result = tier_of(
@@ -176,7 +290,7 @@ class TestTriage:
         assert result.reasons == [
             "high-risk: src/auth/login.py",
             "instructions and automation: AGENTS.md",
-            f"60 changed lines of code; {FULL_REVIEW_LINES} or more get a full review",
+            f"60 changed lines of code; {LIMIT} or more get a full review",
         ]
 
     def test_long_lists_of_files_are_shortened(self):
@@ -209,7 +323,7 @@ class TestTriage:
 
 class TestNextToDrop:
     def drop_all(self, files: list[NumberedFile]) -> list[str]:
-        classes = triage(files, BUILT_IN_HIGH_RISK).classes
+        classes = triage(files, REPO).classes
         order = []
         while files:
             dropped = next_to_drop(files, classes)

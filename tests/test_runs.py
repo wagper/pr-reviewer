@@ -5,6 +5,7 @@ import pytest
 
 from fakes import FakeClient, FakeSource, every_tier, make_run
 from pr_reviewer.cli import _recorded_review
+from pr_reviewer.config import Settings
 from pr_reviewer.errors import PRReviewerError
 from pr_reviewer.runs import load_run, save_run, settings_hash
 from pr_reviewer.sources.recorded import RecordedRunSource
@@ -71,7 +72,11 @@ def test_failed_run_is_still_saved_with_its_error(tmp_path, monkeypatch):
 
     with pytest.raises(PRReviewerError):
         _recorded_review(
-            FakeSource(DIFF), every_tier(FakeClient(answer="bad")), (), run, None
+            FakeSource(DIFF),
+            every_tier(FakeClient(answer="bad")),
+            Settings(),
+            run,
+            None,
         )
 
     [saved] = (tmp_path / "runs").glob("*.json")
@@ -86,12 +91,18 @@ def test_rerun_uses_the_saved_diff(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     first = make_run()
     _recorded_review(
-        FakeSource(DIFF, source="pr-url"), every_tier(FakeClient()), (), first, None
+        FakeSource(DIFF, source="pr-url"),
+        every_tier(FakeClient()),
+        Settings(),
+        first,
+        None,
     )
 
     second = make_run()
     client = FakeClient()
-    _recorded_review(RecordedRunSource(first), every_tier(client), (), second, first)
+    _recorded_review(
+        RecordedRunSource(first), every_tier(client), Settings(), second, first
+    )
 
     assert client.sent == DIFF
     assert second.source == "pr-url"
@@ -114,9 +125,13 @@ def test_not_a_run_file(tmp_path):
 def test_rerun_warns_when_the_model_has_changed(tmp_path, monkeypatch, capsys, digest, warned):
     monkeypatch.chdir(tmp_path)
     first = make_run()
-    _recorded_review(FakeSource(DIFF), every_tier(FakeClient()), (), first, None)
+    _recorded_review(
+        FakeSource(DIFF), every_tier(FakeClient()), Settings(), first, None
+    )
 
     client = FakeClient(digest=digest)
-    _recorded_review(RecordedRunSource(first), every_tier(client), (), make_run(), first)
+    _recorded_review(
+        RecordedRunSource(first), every_tier(client), Settings(), make_run(), first
+    )
 
     assert ("the model has changed" in capsys.readouterr().err) is warned

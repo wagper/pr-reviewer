@@ -3,7 +3,7 @@
 import argparse
 import sys
 import time
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -82,9 +82,7 @@ def main() -> None:
         run = new_run(
             settings, system_prompt, rerun_of=previous.id if previous else None
         )
-        result = _recorded_review(
-            source, _clients(settings), settings.high_risk_paths, run, previous
-        )
+        result = _recorded_review(source, _clients(settings), settings, run, previous)
         print_review(result, run.model)
     except PRReviewerError as exc:
         sys.exit(f"error: {exc}")
@@ -106,15 +104,13 @@ def _clients(settings: Settings) -> dict[Tier, ModelClient]:
 def _recorded_review(
     source: DiffSource,
     clients: Mapping[Tier, ModelClient],
-    high_risk_paths: Iterable[str],
+    settings: Settings,
     run: RunRecord,
     previous: RunRecord | None,
 ) -> Review:
     started = time.monotonic()
     try:
-        run.review = review(
-            source, clients, run.system_prompt, run, high_risk_paths=high_risk_paths
-        )
+        run.review = review(source, clients, run.system_prompt, run, settings=settings)
         return run.review
     except BaseException as exc:
         run.error = str(exc) or type(exc).__name__

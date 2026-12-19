@@ -3,11 +3,14 @@ import json
 import pytest
 
 from fakes import FakeClient, FakeSource, every_tier, make_run
-from pr_reviewer.config import BUILT_IN_HIGH_RISK
+from pr_reviewer.config import Settings
 from pr_reviewer.errors import PRReviewerError
 from pr_reviewer.reviewer import review
 from pr_reviewer.runs import RunRecord
 from pr_reviewer.schema import Review, Tier
+
+
+SETTINGS = Settings(generated_paths=("uv.lock",))
 
 
 def file_diff(path: str, size: int) -> str:
@@ -20,7 +23,7 @@ def reviewed(diff: str, client: FakeClient, run: RunRecord | None = None) -> Rev
         every_tier(client),
         "prompt",
         run or make_run(),
-        high_risk_paths=BUILT_IN_HIGH_RISK,
+        settings=SETTINGS,
     )
 
 
@@ -106,7 +109,7 @@ def test_reviews_with_the_model_for_the_tier(path, tier):
 
     result = review(
         FakeSource(file_diff(path, 10)), clients, "prompt", run,
-        high_risk_paths=BUILT_IN_HIGH_RISK,
+        settings=SETTINGS,
     )
 
     assert result.triage is not None and result.triage.tier is tier

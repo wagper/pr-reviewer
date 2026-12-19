@@ -2,67 +2,17 @@
 code changed. ADR-0002 §5.2. Rules only: the small model that scores risk
 waits until step 6 can set its thresholds.
 
-Triage is biased toward reviewing too much, because sending a dangerous
-change to a cheap review costs far more than over-reviewing a routine one."""
+Which paths belong to which class comes from the settings, so nothing here
+depends on a repository's language. Triage is biased toward reviewing too
+much, because sending a dangerous change to a cheap review costs far more
+than over-reviewing a routine one."""
 
 from collections.abc import Iterable, Sequence
 from fnmatch import fnmatchcase
 
+from pr_reviewer.config import Settings
 from pr_reviewer.diff import WHOLE_DIFF, NumberedFile
 from pr_reviewer.schema import FileClass, Tier, Triage
-
-# This many changed lines of code, or more, get a full review. A guess until
-# step 6 measures triage on real pull requests.
-FULL_REVIEW_LINES = 50
-
-# Patterns for the classes that add scrutiny. They match any folder or file
-# in the path, and err toward matching.
-INSTRUCTIONS_AND_AUTOMATION = (
-    # Instructions for coding agents and AI reviewers
-    "agents.md", "claude.md", "gemini.md", "skill.md", "copilot-instructions.md",
-    "*.instructions.md", "*.prompt.md", ".cursorrules", ".cursor", ".claude",
-    ".windsurfrules", ".clinerules",
-    # Who must approve, and what runs on every push
-    "codeowners", ".github/workflows", ".github/actions", "action.yml",
-    "action.yaml", ".gitlab-ci.yml", ".circleci", "jenkinsfile",
-    "azure-pipelines.yml", ".travis.yml", ".pre-commit-config.yaml",
-    "dependabot.yml", "renovate.json",
-    # Builds, dependencies, and tool settings, including this reviewer's own
-    "pyproject.toml", "setup.py", "setup.cfg", "requirements*.txt",
-    "requirements", "tox.ini", "noxfile.py", "makefile", "dockerfile*",
-    "docker-compose*", "*.tf",
-    "package.json", ".npmrc", "tsconfig*.json", "cargo.toml", "go.mod",
-    "gemfile", "pom.xml", "build.gradle*", "pr-reviewer.toml",
-)
-DECISION_DOCUMENTS = (
-    # Decision records, proposals, and runbooks
-    "adr", "adrs", "adr-*", "decisions", "rfc", "rfcs", "rfc-*", "runbook*",
-    # API contracts
-    "openapi.*", "swagger.*", "*.proto",
-)
-
-# Patterns for the classes that reduce scrutiny. They match the file's own
-# name, never a folder, and err toward not matching: a pattern that matched
-# too much here would hide code from review.
-DOCUMENTS = (
-    "*.md", "*.markdown", "*.rst", "*.adoc", "readme", "changelog", "changes",
-    "history", "authors", "contributors", "license", "licence", "copying",
-    "notice",
-)
-# Recognised by name only, never by a "generated" comment in the file: the
-# author of a pull request controls its content, so a comment would let them
-# switch off review of any file.
-GENERATED = (
-    # Lockfiles
-    "uv.lock", "poetry.lock", "pdm.lock", "pipfile.lock", "package-lock.json",
-    "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock",
-    "bun.lockb", "cargo.lock", "gemfile.lock", "composer.lock", "go.sum",
-    "mix.lock", "pubspec.lock", "podfile.lock", "packages.lock.json",
-    "flake.lock", "deno.lock",
-    # Build output and generated code
-    "*.min.js", "*.min.css", "*.js.map", "*.css.map", "*_pb2.py", "*_pb2.pyi",
-    "*_pb2_grpc.py", "*.pb.go",
-)
 
 LABELS = {
     FileClass.HIGH_RISK: "high-risk",
@@ -70,20 +20,25 @@ LABELS = {
     FileClass.DECISION_DOCUMENT: "decision documents",
 }
 
+# The classes that lower a file's review. Their patterns match the file
+# itself, and match a folder's contents only when they end in "/", so a
+# folder named notes.md/ can't turn the code in it into a document.
+LESS_REVIEW = (FileClass.DOCUMENT, FileClass.GENERATED)
 
-def triage(files: Sequence[NumberedFile], high_risk_paths: Iterable[str]) -> Triage:
+
+def triage(files: Sequence[NumberedFile], settings: Settings) -> Triage:
     """Picks a tier from each file's class and how much code changed.
 
     One file that needs a full review is enough to give the whole diff one.
     A file of an unknown kind counts as code, and a tie goes to the higher
     tier."""
-    high_risk = tuple(high_risk_paths)
+    limit = settings.full_review_lines
     classes: dict[str, FileClass] = {}
     for file in files:
         # A renamed file is judged by both names, so moving code out of a
         # high-risk folder doesn't lower its review.
         names = [file.path, file.old_path] if file.old_path else [file.path]
-        found = [classify(name, high_risk) for name in names]
+        found = [classify(name, settings) for name in names]
         if file.path in classes:
             found.append(classes[file.path])
         classes[file.path] = strictest(found)
@@ -96,10 +51,9 @@ def triage(files: Sequence[NumberedFile], high_risk_paths: Iterable[str]) -> Tri
     if any(file.path == WHOLE_DIFF for file in files):
         reasons.append("the diff doesn't name its files, so any could be high-risk")
     code_lines = sum(f.changed for f in files if classes[f.path] is FileClass.CODE)
-    if code_lines >= FULL_REVIEW_LINES:
+    if code_lines >= limit:
         reasons.append(
-            f"{code_lines} changed lines of code; "
-            f"{FULL_REVIEW_LINES} or more get a full review"
+            f"{code_lines} changed lines of code; {limit} or more get a full review"
         )
     if reasons:
         return Triage(tier=Tier.FULL, reasons=reasons, classes=classes)
@@ -107,7 +61,7 @@ def triage(files: Sequence[NumberedFile], high_risk_paths: Iterable[str]) -> Tri
     if FileClass.CODE in classes.values():
         reason = (
             f"{code_lines} changed lines of code; "
-            f"fewer than {FULL_REVIEW_LINES} get a light review"
+            f"fewer than {limit} get a light review"
         )
         return Triage(tier=Tier.LIGHT, reasons=[reason], classes=classes)
     if FileClass.DOCUMENT in classes.values():
@@ -118,19 +72,23 @@ def triage(files: Sequence[NumberedFile], high_risk_paths: Iterable[str]) -> Tri
     return Triage(tier=Tier.SKIP, reasons=[reason], classes=classes)
 
 
-def classify(path: str, high_risk_paths: Iterable[str]) -> FileClass:
+def classify(path: str, settings: Settings) -> FileClass:
     """The strictest class the path fits, or code if it fits none, so a file
     of an unknown kind is still reviewed."""
-    if _matches_any_part(path, high_risk_paths):
-        return FileClass.HIGH_RISK
-    if _matches_any_part(path, INSTRUCTIONS_AND_AUTOMATION):
-        return FileClass.INSTRUCTIONS_AND_AUTOMATION
-    if _matches_any_part(path, DECISION_DOCUMENTS):
-        return FileClass.DECISION_DOCUMENT
-    if _matches_name(path, DOCUMENTS):
-        return FileClass.DOCUMENT
-    if _matches_name(path, GENERATED):
-        return FileClass.GENERATED
+    if path == WHOLE_DIFF:
+        # It could be any file, so no pattern may lower its review.
+        return FileClass.CODE
+    lists = [
+        (FileClass.HIGH_RISK, settings.high_risk_paths),
+        (FileClass.INSTRUCTIONS_AND_AUTOMATION, settings.automation_paths),
+        (FileClass.DECISION_DOCUMENT, settings.decision_paths),
+        (FileClass.DOCUMENT, settings.document_paths),
+        (FileClass.GENERATED, settings.generated_paths),
+    ]
+    for file_class, patterns in lists:
+        folders = file_class not in LESS_REVIEW
+        if any(matches(path, pattern, folders=folders) for pattern in patterns):
+            return file_class
     return FileClass.CODE
 
 
@@ -148,25 +106,45 @@ def next_to_drop(
     return max(files, key=lambda f: (order.index(classes[f.path]), len(f.text)))
 
 
-def _matches_any_part(path: str, patterns: Iterable[str]) -> bool:
-    """A pattern without "/" matches any folder or file name in the path. One
-    with "/" matches from the root, including everything inside a matching
-    folder. "*" can match across folders, and case is ignored."""
+def matches(path: str, pattern: str, *, folders: bool = True) -> bool:
+    """Reads the pattern like a line of .gitignore, ignoring case:
+
+    - With no "/" except at the end, it matches a name at any depth.
+      Otherwise it matches from the root of the repository.
+    - "*" and "?" match within one name, and "**" any number of folders.
+    - Ending in "/", it matches only folders.
+    - A matching folder covers everything in it.
+
+    With folders=False, a pattern that doesn't end in "/" matches only the
+    file itself. There are no exceptions with "!"."""
     parts = path.lower().split("/")
-    folders_and_path = ["/".join(parts[: i + 1]) for i in range(len(parts))]
-    for pattern in patterns:
-        # Read like .gitignore, but erring toward matching more: a leading or
-        # trailing "/" doesn't restrict the match, and "**/" is just "*".
-        pattern = pattern.lower().strip("/").replace("**/", "*")
-        candidates = folders_and_path if "/" in pattern else parts
-        if any(fnmatchcase(candidate, pattern) for candidate in candidates):
-            return True
-    return False
+    pattern = pattern.lower()
+    only_folders = pattern.endswith("/")
+    body = pattern.rstrip("/")
+    segments = body.lstrip("/").split("/")
+    if "/" not in body:
+        segments = ["**", *segments]
+    # How many leading names to compare: fewer than all is a folder above
+    # the file, and all of them is the file.
+    if only_folders:
+        lengths = range(1, len(parts))
+    elif folders:
+        lengths = range(1, len(parts) + 1)
+    else:
+        lengths = range(len(parts), len(parts) + 1)
+    return any(_fits(segments, parts[:length]) for length in lengths)
 
 
-def _matches_name(path: str, patterns: Iterable[str]) -> bool:
-    name = path.lower().rsplit("/", 1)[-1]
-    return any(fnmatchcase(name, pattern) for pattern in patterns)
+def _fits(segments: list[str], names: list[str]) -> bool:
+    if not segments:
+        return not names
+    first, rest = segments[0], segments[1:]
+    if first == "**":
+        # At the end, "**" needs at least one name: "a/**" is what's inside
+        # a, not a itself.
+        fewest = 0 if rest else 1
+        return any(_fits(rest, names[i:]) for i in range(fewest, len(names) + 1))
+    return bool(names) and fnmatchcase(names[0], first) and _fits(rest, names[1:])
 
 
 def _some(paths: list[str], limit: int = 5) -> str:

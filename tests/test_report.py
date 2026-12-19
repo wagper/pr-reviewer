@@ -1,5 +1,5 @@
 from pr_reviewer.report import print_review
-from pr_reviewer.schema import Finding, Review, Side
+from pr_reviewer.schema import Finding, Review, Side, Tier, Triage
 
 
 def output(capsys, reviewed: list[str], skipped: list[str]) -> str:
@@ -49,3 +49,42 @@ def test_marks_findings_on_the_old_version(capsys):
     ))
 
     assert "a.py:3-4 (old version)" in capsys.readouterr().out
+
+
+def triage(tier: Tier, *reasons: str) -> Triage:
+    return Triage(tier=tier, reasons=list(reasons), classes={})
+
+
+def test_starts_with_the_tier_its_reasons_and_the_model(capsys):
+    print_review(
+        Review(findings=[], reviewed_files=["a.py"], skipped_files=[],
+               triage=triage(Tier.FULL, "high-risk: a.py")),
+        model="gemma3",
+    )
+
+    assert capsys.readouterr().out.startswith(
+        "Tier: full, reviewed by gemma3\n  high-risk: a.py\n\n"
+    )
+
+
+def test_names_generated_files_and_counts_them_as_not_reviewed(capsys):
+    print_review(Review(
+        findings=[], reviewed_files=["a.py"], skipped_files=[],
+        generated_files=["uv.lock"],
+    ))
+    out = capsys.readouterr().out
+
+    assert "generated files or lockfiles:\n  uv.lock\n" in out
+    assert "No findings. Files reviewed: 1 of 2." in out
+    assert "PARTIAL" not in out
+
+
+def test_a_skipped_review_says_why_and_that_nothing_was_reviewed(capsys):
+    print_review(Review(
+        findings=[], reviewed_files=[], skipped_files=[], generated_files=["uv.lock"],
+        triage=triage(Tier.SKIP, "only generated files and lockfiles changed"),
+    ))
+    out = capsys.readouterr().out
+
+    assert out.startswith("Tier: skip\n  only generated files and lockfiles changed\n")
+    assert out.endswith("Nothing was reviewed.\n")

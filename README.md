@@ -9,9 +9,10 @@ design, or [docs/ADRs/](docs/ADRs/) for short, single-topic summaries.
 
 The design is accepted and implementation has just started. Today it is a
 command-line tool that reviews a diff with a local model and prints the
-findings. It never posts to GitHub. Findings about lines that aren't in the
-diff are dropped and counted. Expect many wrong findings from small models
-such as `gemma3`.
+findings. It never posts to GitHub. Each pull request first gets a tier
+(skip, light, or full) from what its files are and how much code changed.
+Findings about lines that aren't in the diff are dropped and counted. Expect
+many wrong findings from small models such as `gemma3`.
 
 ## Usage
 
@@ -41,7 +42,73 @@ max_answer_tokens = 4096
 timeout_seconds = 600
 ```
 
-`--model <name>` overrides the file for a single run.
+`light_model = "gemma3:1b"` picks a model for light reviews; unset, they use
+`model`. `--model <name>` overrides the file for a single run, for every tier.
+The settings that sort files for triage are below.
+
+### Triage
+
+Before anything is sent to a model, each changed file gets a class from its
+path, and the pull request gets a tier. The output starts with the tier and
+the reasons for it.
+
+| Tier | When | Model |
+| --- | --- | --- |
+| full | Any high-risk file, instruction or automation file, or decision document. Or `full_review_lines` (50) or more changed lines of code. Or a diff that doesn't name its files. | `model` |
+| light | Anything else that changes code or documents | `light_model` |
+| skip | Only generated files and lockfiles | none |
+
+Generated files and lockfiles are never sent to the model, and the review
+lists them. When a diff is too big for the model, files are left out lowest
+risk first: documents, then code, then decision documents, then instruction
+and automation files. High-risk files go last. A file that fits no class is
+code.
+
+Each class is a list of path patterns:
+
+| Setting | Class | Built in | A config can |
+| --- | --- | --- | --- |
+| `high_risk_paths` | high-risk | authentication, sessions, secrets, cryptography | add |
+| `automation_paths` | instructions and automation | agent instructions (`AGENTS.md`, `CLAUDE.md`, `.cursor/`, …), `.github/`, `CODEOWNERS`, `pr-reviewer.toml` | add |
+| `decision_paths` | decision documents | `adr/`, `rfcs/`, `runbook*`, … | add |
+| `document_paths` | documents | `*.md`, `*.markdown`, `*.rst`, `*.adoc` | remove |
+| `generated_paths` | generated and lockfiles | nothing | set |
+
+The full lists are in [config.py](src/pr_reviewer/config.py). Nothing built in
+belongs to one language or tool, so a repository lists its own build files,
+API contracts, lockfiles, and generated code:
+
+```toml
+automation_paths = ["pyproject.toml", "package.json", "go.mod", "Dockerfile"]
+decision_paths = ["api/openapi.yaml", "proto/"]
+generated_paths = ["uv.lock", "package-lock.json", "go.sum", "*_pb2.py", "/vendor/"]
+full_review_lines = 30   # can only be lowered
+```
+
+For settings that protect the review, the most protective value wins. A
+config's high-risk, automation, and decision lists add to the built-in ones,
+so it can't remove a built-in entry. It can drop document patterns and lower
+`full_review_lines`, but adding a document pattern or raising the limit is an
+error. With nothing built in, `generated_paths` is whatever the config lists.
+
+Patterns read like `.gitignore`, and case is ignored:
+
+- With no `/`, or only one at the end, a pattern matches a name at any
+  depth: `*.sql`, `migrations/`. Otherwise it matches from the root:
+  `/vendor/`, `payments/*`, `src/**/billing`.
+- `*` and `?` match within one name, and `**` any number of folders.
+- Ending in `/`, a pattern matches only folders. A matching folder covers
+  everything in it.
+- There are no exceptions with `!`.
+
+In `document_paths` and `generated_paths`, a pattern matches files, and
+reaches into a folder only if it ends in `/`. That way a folder named
+`notes.md/` can't turn the code in it into a document. Start generated folders
+with `/`, because `vendor/` also matches `src/vendor/`.
+
+Triage reads only paths and sizes. A risky change in an ordinarily named
+file, such as a security fix in `utils.py`, gets a light review. A model that
+scores risk comes later.
 
 ### Saved runs
 

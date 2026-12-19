@@ -1,7 +1,8 @@
-from pr_reviewer.clients.base import ModelReply
+from pr_reviewer.clients.base import ModelClient, ModelReply
 from pr_reviewer.config import Settings
 from pr_reviewer.errors import ContextWindowExceededError
 from pr_reviewer.runs import RunRecord, new_run
+from pr_reviewer.schema import Tier
 from pr_reviewer.sources.base import Snapshot
 
 NO_FINDINGS = '{"findings": []}'
@@ -24,11 +25,13 @@ class FakeClient:
         answer: str = NO_FINDINGS,
         complete: bool = True,
         digest: str | None = "sha256:abc",
+        model: str = "fake-model",
     ) -> None:
         self.max_chars = max_chars
         self.answer = answer
         self.complete = complete
         self.digest = digest
+        self.model = model
         self.sent: str | None = None
 
     def review(self, system_prompt: str, diff: str) -> ModelReply:
@@ -43,3 +46,7 @@ class FakeClient:
 
 def make_run() -> RunRecord:
     return new_run(Settings(), "prompt")
+
+
+def every_tier(client: ModelClient) -> dict[Tier, ModelClient]:
+    return {Tier.LIGHT: client, Tier.FULL: client}

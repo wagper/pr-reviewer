@@ -4,7 +4,7 @@ How this project gets from a command-line tool to the system described in
 [ADR-0002](ADRs/adr-0002-ai-code-review-system.md), one step at a time. The
 ADR decides what to build. This file decides the order and tracks progress.
 
-**Next up: step 3.**
+**Next up: step 4.**
 
 ## How to work through it
 
@@ -133,16 +133,19 @@ far fewer are rejected than in the baseline. Rejecting everything doesn't count.
 
 **Build**
 
-- [ ] Classify each file by path and type: high-risk, instructions and
+- [x] Classify each file by path and type: high-risk, instructions and
       automation (`AGENTS.md`, workflows, CODEOWNERS, tool config), decision
       document, generated, ordinary document, or code. A file that fits two
-      classes gets the stricter one.
-- [ ] Let the config add high-risk paths but never remove the built-in ones.
+      classes gets the stricter one. Nothing that belongs to one language or
+      tool is built in: a repository's config lists its own build files,
+      lockfiles, and generated code.
+- [x] Let the config add high-risk paths but never remove the built-in ones.
       For settings that protect the review, the most protective value wins.
-- [ ] Give the pull request a tier (skip, light, or full) with the reasons
+      The same goes for the other lists and the size limit.
+- [x] Give the pull request a tier (skip, light, or full) with the reasons
       printed. When unsure, choose the higher tier. The config sets the model
       for each tier.
-- [ ] Skip generated files and lockfiles, and say so. When a diff is too big,
+- [x] Skip generated files and lockfiles, and say so. When a diff is too big,
       keep high-risk files and drop low-risk ones first. Today the largest
       file goes first, even if it matters most.
 
@@ -151,9 +154,9 @@ far fewer are rejected than in the baseline. Rejecting everything doesn't count.
 **Leave for later:** the small model that scores risk. It needs step 6 to set
 its thresholds.
 
-**Done when:** a lockfile-only change is skipped with a reason. Changes to
-authentication files and to `AGENTS.md` always get a full review, even when the
-config has its own high-risk list.
+**Done when:** a change to only the lockfiles the config lists is skipped with
+a reason. Changes to authentication files and to `AGENTS.md` always get a full
+review, even when the config has its own lists.
 
 ## Step 4: Recognise the same finding again
 

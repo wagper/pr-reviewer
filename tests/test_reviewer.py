@@ -2,60 +2,119 @@ import json
 
 import pytest
 
-from fakes import FakeClient, FakeSource, make_run
+from fakes import FakeClient, FakeSource, every_tier, make_run
+from pr_reviewer.config import Settings
 from pr_reviewer.errors import PRReviewerError
 from pr_reviewer.reviewer import review
+from pr_reviewer.runs import RunRecord
+from pr_reviewer.schema import Review, Tier
+
+
+SETTINGS = Settings(generated_paths=("uv.lock",))
 
 
 def file_diff(path: str, size: int) -> str:
     return f"diff --git a/{path} b/{path}\n+{'x' * size}\n"
 
 
-DIFF = file_diff("a.py", 10) + file_diff("uv.lock", 5000) + file_diff("b.py", 10)
+def reviewed(diff: str, client: FakeClient, run: RunRecord | None = None) -> Review:
+    return review(
+        FakeSource(diff),
+        every_tier(client),
+        "prompt",
+        run or make_run(),
+        settings=SETTINGS,
+    )
+
+
+DIFF = file_diff("a.py", 10) + file_diff("README.md", 5000) + file_diff("b.py", 10)
 
 
 def test_reviews_every_file_when_the_diff_fits():
     client = FakeClient()
 
-    result = review(FakeSource(DIFF), client, "prompt", make_run())
+    result = reviewed(DIFF, client)
 
     assert client.sent == DIFF
-    assert result.reviewed_files == ["a.py", "uv.lock", "b.py"]
+    assert result.reviewed_files == ["a.py", "README.md", "b.py"]
     assert result.skipped_files == []
 
 
-def test_skips_the_largest_file_and_names_it():
-    client = FakeClient(max_chars=500)
+def test_leaves_out_generated_files_and_lockfiles_and_names_them():
+    client = FakeClient()
 
-    result = review(FakeSource(DIFF), client, "prompt", make_run())
+    result = reviewed(file_diff("uv.lock", 50) + DIFF, client)
 
-    assert client.sent == file_diff("a.py", 10) + file_diff("b.py", 10)
-    assert result.reviewed_files == ["a.py", "b.py"]
-    assert result.skipped_files == ["uv.lock"]
+    assert client.sent == DIFF
+    assert result.generated_files == ["uv.lock"]
+    assert "uv.lock" not in result.reviewed_files
+
+
+def test_a_lockfile_only_diff_is_not_sent_to_a_model():
+    client, run = FakeClient(), make_run()
+
+    result = reviewed(file_diff("uv.lock", 50), client, run)
+
+    assert client.sent is None
+    assert result.triage is not None and result.triage.tier is Tier.SKIP
+    assert (result.reviewed_files, result.generated_files) == ([], ["uv.lock"])
+    assert (run.model, run.model_digest) == (None, None)
+
+
+HIGH_RISK_FIRST = (
+    file_diff("src/auth.py", 3000) + file_diff("src/app.py", 500)
+    + file_diff("README.md", 200)
+)
+
+
+def test_drops_low_risk_files_first_and_names_them():
+    client = FakeClient(max_chars=len(file_diff("src/auth.py", 3000)))
+
+    result = reviewed(HIGH_RISK_FIRST, client)
+
+    # The high-risk file is the largest, and it is the one that stays.
+    assert client.sent == file_diff("src/auth.py", 3000)
+    assert result.reviewed_files == ["src/auth.py"]
+    assert result.skipped_files == ["README.md", "src/app.py"]
 
 
 def test_reports_every_file_as_skipped_when_none_fit():
-    result = review(FakeSource(DIFF), FakeClient(max_chars=0), "prompt", make_run())
+    result = reviewed(HIGH_RISK_FIRST, FakeClient(max_chars=0))
 
     assert result.reviewed_files == []
-    assert sorted(result.skipped_files) == ["a.py", "b.py", "uv.lock"]
+    assert sorted(result.skipped_files) == ["README.md", "src/app.py", "src/auth.py"]
 
 
 def test_empty_diff_is_an_error():
     with pytest.raises(PRReviewerError, match="empty"):
-        review(FakeSource(""), FakeClient(), "prompt", make_run())
+        reviewed("", FakeClient())
 
 
 def test_records_the_input_and_exactly_what_the_model_was_sent():
     run = make_run()
 
-    review(FakeSource(DIFF), FakeClient(max_chars=500), "prompt", run)
+    reviewed(DIFF, FakeClient(max_chars=500), run)
 
     assert run.diff == DIFF
     assert run.source == "test.diff"
     assert run.model_input == file_diff("a.py", 10) + file_diff("b.py", 10)
     assert (run.raw_answer, run.prompt_tokens, run.answer_tokens) == (
         '{"findings": []}', 10, 5)
+
+
+@pytest.mark.parametrize(("path", "tier"), [("app.py", Tier.LIGHT), ("auth.py", Tier.FULL)])
+def test_reviews_with_the_model_for_the_tier(path, tier):
+    clients = {Tier.LIGHT: FakeClient(model="small"), Tier.FULL: FakeClient(model="big")}
+    run = make_run()
+
+    result = review(
+        FakeSource(file_diff(path, 10)), clients, "prompt", run,
+        settings=SETTINGS,
+    )
+
+    assert result.triage is not None and result.triage.tier is tier
+    assert [t for t, client in clients.items() if client.sent] == [tier]
+    assert (run.model, run.model_digest) == (clients[tier].model, "sha256:abc")
 
 
 @pytest.mark.parametrize(
@@ -69,7 +128,7 @@ def test_bad_answers_fail_but_keep_the_raw_answer(client, message):
     run = make_run()
 
     with pytest.raises(PRReviewerError, match=message):
-        review(FakeSource(DIFF), client, "prompt", run)
+        reviewed(DIFF, client, run)
     assert run.raw_answer == client.answer
 
 
@@ -90,16 +149,15 @@ def answer_with(*locations: dict) -> str:
 def test_sends_the_model_numbered_lines():
     client = FakeClient()
 
-    review(FakeSource(NUMBERED_DIFF), client, "prompt", make_run())
+    reviewed(NUMBERED_DIFF, client)
 
     assert "      2 | +b\n" in client.sent
 
 
 def test_separates_findings_about_lines_the_model_was_not_shown():
-    run = make_run()
     client = FakeClient(answer=answer_with(KEPT, OUTSIDE))
 
-    result = review(FakeSource(NUMBERED_DIFF), client, "prompt", run)
+    result = reviewed(NUMBERED_DIFF, client)
 
     assert [f.line_start for f in result.findings] == [2]
     assert [f.line_start for f in result.rejected_findings] == [40]

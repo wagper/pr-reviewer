@@ -1,16 +1,22 @@
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 FILE_START_RE = re.compile(r"^(?=diff --git )", re.MULTILINE)
 PATH_RE = re.compile(r'^diff --git .* "?b/(.+?)"?$', re.MULTILINE)
 HEADER_RE = re.compile(r"^diff --git (.+)$", re.MULTILINE)
+RENAME_FROM_RE = re.compile(r'^rename from "?(.+?)"?$', re.MULTILINE)
 HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+
+# The path given to a diff without "diff --git" headers, whose files are unknown.
+WHOLE_DIFF = "(whole diff)"
 
 
 @dataclass(frozen=True)
 class FileDiff:
     path: str
     text: str
+    # Where the file was before a rename; None if it wasn't renamed.
+    old_path: str | None = None
 
 
 def split_by_file(diff: str) -> list[FileDiff]:
@@ -19,10 +25,13 @@ def split_by_file(diff: str) -> list[FileDiff]:
 
     preamble, *sections = FILE_START_RE.split(diff)
     if not sections:
-        return [FileDiff(path="(whole diff)", text=diff)]
+        return [FileDiff(path=WHOLE_DIFF, text=diff)]
 
-    files = [FileDiff(path=_path(section), text=section) for section in sections]
-    files[0] = FileDiff(path=files[0].path, text=preamble + files[0].text)
+    files = [
+        FileDiff(path=_path(section), text=section, old_path=_old_path(section))
+        for section in sections
+    ]
+    files[0] = replace(files[0], text=preamble + files[0].text)
     return files
 
 
@@ -39,6 +48,9 @@ class NumberedFile:
     path: str
     text: str
     lines: ShownLines
+    # Added plus removed lines, which triage uses to size the change.
+    changed: int = 0
+    old_path: str | None = None
 
 
 def number_lines(file: FileDiff) -> NumberedFile:
@@ -47,7 +59,7 @@ def number_lines(file: FileDiff) -> NumberedFile:
     out: list[str] = []
     old_shown: set[int] = set()
     new_shown: set[int] = set()
-    old = new = old_left = new_left = 0
+    old = new = old_left = new_left = changed = 0
 
     for line in file.text.splitlines(keepends=True):
         header = HUNK_RE.match(line)
@@ -64,11 +76,11 @@ def number_lines(file: FileDiff) -> NumberedFile:
         elif line.startswith("-"):
             out.append(_gutter(old, None, line))
             old_shown.add(old)
-            old, old_left = old + 1, old_left - 1
+            old, old_left, changed = old + 1, old_left - 1, changed + 1
         elif line.startswith("+"):
             out.append(_gutter(None, new, line))
             new_shown.add(new)
-            new, new_left = new + 1, new_left - 1
+            new, new_left, changed = new + 1, new_left - 1, changed + 1
         else:
             # Unchanged. Some tools strip the leading space from blank lines.
             out.append(_gutter(old, new, line))
@@ -78,7 +90,13 @@ def number_lines(file: FileDiff) -> NumberedFile:
             new, new_left = new + 1, new_left - 1
 
     lines = ShownLines(old=frozenset(old_shown), new=frozenset(new_shown))
-    return NumberedFile(path=file.path, text="".join(out), lines=lines)
+    return NumberedFile(
+        path=file.path,
+        text="".join(out),
+        lines=lines,
+        changed=changed,
+        old_path=file.old_path,
+    )
 
 
 def _gutter(old: int | None, new: int | None, line: str) -> str:
@@ -90,3 +108,10 @@ def _path(section: str) -> str:
     match = PATH_RE.search(section) or HEADER_RE.search(section)
     assert match is not None
     return match[1]
+
+
+def _old_path(section: str) -> str | None:
+    # Lines inside a hunk start with a space, "+", "-", or "\", so only the
+    # file's header can match.
+    match = RENAME_FROM_RE.search(section)
+    return match[1] if match else None

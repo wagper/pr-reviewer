@@ -144,3 +144,38 @@ def test_binary_file_has_no_lines():
 
     assert result.text == diff
     assert (result.lines.old, result.lines.new) == (set(), set())
+
+
+def test_counts_added_and_removed_lines():
+    assert numbered(SAMPLE).changed == 2
+
+
+def test_a_file_header_with_minus_signs_is_not_a_change():
+    diff = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1,2 +1,2 @@\n a\n--b\n+-c\n"
+
+    assert numbered(diff).changed == 2
+
+
+RENAMED = """\
+diff --git a/src/auth/helpers.py b/src/helpers.py
+similarity index 90%
+rename from src/auth/helpers.py
+rename to src/helpers.py
+"""
+
+
+def test_a_renamed_file_keeps_its_old_path():
+    [moved] = split_by_file("Subject: tidy\n\n" + RENAMED)
+
+    assert (moved.path, moved.old_path) == ("src/helpers.py", "src/auth/helpers.py")
+    assert number_lines(moved).old_path == "src/auth/helpers.py"
+
+
+def test_a_file_that_was_not_renamed_has_no_old_path():
+    assert split_by_file(SAMPLE)[0].old_path is None
+
+
+def test_old_path_can_be_quoted():
+    diff = 'diff --git "a/caf\\303\\251.py" b/x.py\nrename from "caf\\303\\251.py"\n'
+
+    assert split_by_file(diff)[0].old_path == "caf\\303\\251.py"

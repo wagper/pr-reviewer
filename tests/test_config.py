@@ -2,8 +2,17 @@ from pathlib import Path
 
 import pytest
 
-from pr_reviewer.config import Settings, load_settings, merge_layers
+from pr_reviewer.config import (
+    BUILT_IN_AUTOMATION,
+    BUILT_IN_DECISIONS,
+    BUILT_IN_DOCUMENTS,
+    BUILT_IN_HIGH_RISK,
+    Settings,
+    load_settings,
+    merge_layers,
+)
 from pr_reviewer.errors import PRReviewerError
+from pr_reviewer.runs import settings_hash
 
 
 def write_config(tmp_path: Path, text: str) -> Path:
@@ -40,6 +49,44 @@ class TestMergeLayers:
 
         assert (first, second) == ({"model": "a"}, {"model": "b"})
 
+    @pytest.mark.parametrize(
+        "key", ["high_risk_paths", "automation_paths", "decision_paths"]
+    )
+    def test_layers_add_paths_that_raise_review_and_none_can_remove_one(self, key):
+        merged = merge_layers({key: ["a", "b"]}, {key: ["c"]}, {key: []})
+
+        assert merged == {key: ["a", "b", "c"]}
+
+    def test_a_path_layer_does_not_change_the_earlier_one(self):
+        first = {"high_risk_paths": ["a"]}
+
+        merge_layers(first, {"high_risk_paths": ["b"]})
+
+        assert first == {"high_risk_paths": ["a"]}
+
+    @pytest.mark.parametrize("key", ["document_paths", "generated_paths"])
+    def test_layers_remove_paths_that_lower_review(self, key):
+        merged = merge_layers({key: ["a", "B", "c"]}, {key: ["b"]}, {key: []})
+
+        assert merged == {key: []}
+
+    @pytest.mark.parametrize("key", ["document_paths", "generated_paths"])
+    def test_a_later_layer_cannot_add_paths_that_lower_review(self, key):
+        with pytest.raises(ValueError, match=f"{key}: .*not add any: c, d"):
+            merge_layers({key: ["a"]}, {key: ["a", "c", "d"]})
+
+    def test_the_first_layer_that_lists_generated_paths_sets_them(self):
+        merged = merge_layers({"model": "a"}, {"generated_paths": ["uv.lock"]})
+
+        assert merged["generated_paths"] == ["uv.lock"]
+
+    def test_layers_lower_the_size_limit_and_none_can_raise_it(self):
+        assert merge_layers({"full_review_lines": 50}, {"full_review_lines": 20}) == {
+            "full_review_lines": 20
+        }
+        with pytest.raises(ValueError, match="full_review_lines: .*above 50"):
+            merge_layers({"full_review_lines": 50}, {"full_review_lines": 51})
+
 
 class TestLoadSettings:
     def test_uses_defaults_without_a_config_file(self, tmp_path, monkeypatch):
@@ -69,6 +116,19 @@ class TestLoadSettings:
             ("timeout_seconds = 0", "timeout_seconds: .*greater than 0"),
             ("context_tokens = 4096", "max_answer_tokens must be smaller"),
             ("model = ", "not valid TOML"),
+            ('high_risk_paths = "payments/*"', "high_risk_paths: .*valid tuple"),
+            ('document_paths = "*.md"', "document_paths: .*valid tuple"),
+            ('generated_paths = [""]', "generated_paths: .*can't be empty"),
+            (
+                'generated_paths = ["dist/", "!dist/keep.js"]',
+                "generated_paths: .*'!dist/keep.js': exceptions with '!'",
+            ),
+            (
+                'document_paths = ["*.md", "*.txt"]',
+                "document_paths: .*not add any: [*].txt",
+            ),
+            ("full_review_lines = 80", "full_review_lines: .*not raised above 50"),
+            ("full_review_lines = 0", "full_review_lines: .*greater than 0"),
         ],
     )
     def test_mistakes_have_clear_messages(self, tmp_path, text, message):
@@ -78,3 +138,54 @@ class TestLoadSettings:
     def test_config_file_given_by_name_must_exist(self, tmp_path):
         with pytest.raises(PRReviewerError, match="No such file"):
             load_settings(tmp_path / "missing.toml", {})
+
+    @pytest.mark.parametrize(
+        ("key", "built_in"),
+        [
+            ("high_risk_paths", BUILT_IN_HIGH_RISK),
+            ("automation_paths", BUILT_IN_AUTOMATION),
+            ("decision_paths", BUILT_IN_DECISIONS),
+        ],
+    )
+    @pytest.mark.parametrize(
+        ("listed", "added"), [('["payments/*"]', {"payments/*"}), ("[]", set())]
+    )
+    def test_config_adds_paths_that_raise_review_to_the_built_in_ones(
+        self, tmp_path, key, built_in, listed, added
+    ):
+        path = write_config(tmp_path, f"{key} = {listed}")
+
+        paths = getattr(load_settings(path, {}), key)
+
+        assert set(paths) == {*built_in, *added}
+
+    def test_config_can_remove_built_in_document_patterns(self, tmp_path):
+        path = write_config(tmp_path, 'document_paths = ["*.MD"]')
+
+        assert load_settings(path, {}).document_paths == ("*.MD",)
+        assert "*.md" in BUILT_IN_DOCUMENTS
+
+    def test_generated_paths_are_only_what_the_config_lists(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.chdir(tmp_path)
+        assert load_settings(None, {}).generated_paths == ()
+
+        path = write_config(tmp_path, 'generated_paths = ["uv.lock", "/vendor/"]')
+
+        assert load_settings(path, {}).generated_paths == ("/vendor/", "uv.lock")
+
+    def test_config_can_lower_the_size_limit(self, tmp_path):
+        path = write_config(tmp_path, "full_review_lines = 20")
+
+        assert load_settings(path, {}).full_review_lines == 20
+
+    def test_the_order_of_high_risk_paths_does_not_change_the_hash(self, tmp_path):
+        one = load_settings(write_config(tmp_path, 'high_risk_paths = ["x", "y"]'), {})
+        two = load_settings(
+            write_config(tmp_path, 'high_risk_paths = ["y", "x", "y"]'), {}
+        )
+
+        assert settings_hash(one.model_dump(mode="json")) == settings_hash(
+            two.model_dump(mode="json")
+        )

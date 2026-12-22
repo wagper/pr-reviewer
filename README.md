@@ -76,14 +76,24 @@ Each class is a list of path patterns:
 
 The full lists are in [config.py](src/pr_reviewer/config.py). Nothing built in
 belongs to one language or tool, so a repository lists its own build files,
-API contracts, lockfiles, and generated code:
+API contracts, lockfiles, and generated code. For Python and Java, naming the
+language adds its lists ([python.toml](src/pr_reviewer/languages/python.toml),
+[java.toml](src/pr_reviewer/languages/java.toml)), as if the config listed
+them itself:
 
 ```toml
-automation_paths = ["pyproject.toml", "package.json", "go.mod", "Dockerfile"]
+languages = ["python", "java"]
+automation_paths = ["package.json", "Dockerfile"]
 decision_paths = ["api/openapi.yaml", "proto/"]
-generated_paths = ["uv.lock", "package-lock.json", "go.sum", "*_pb2.py", "/vendor/"]
+generated_paths = ["package-lock.json", "/vendor/"]
 full_review_lines = 30   # can only be lowered
 ```
+
+The config names its languages; they're never detected from the pull
+request's files. A language's generated files are skipped, and a pull request
+mustn't be able to switch that on for itself. A language only adds to lists,
+so naming one can't remove a built-in entry. To support another language, add
+a file to [languages/](src/pr_reviewer/languages/).
 
 For settings that protect the review, the most protective value wins. A
 config's high-risk, automation, and decision lists add to the built-in ones,

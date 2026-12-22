@@ -138,7 +138,8 @@ far fewer are rejected than in the baseline. Rejecting everything doesn't count.
       document, generated, ordinary document, or code. A file that fits two
       classes gets the stricter one. Nothing that belongs to one language or
       tool is built in: a repository's config lists its own build files,
-      lockfiles, and generated code.
+      lockfiles, and generated code, or names a language whose lists ship as
+      data (Python and Java to start).
 - [x] Let the config add high-risk paths but never remove the built-in ones.
       For settings that protect the review, the most protective value wins.
       The same goes for the other lists and the size limit.

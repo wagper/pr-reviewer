@@ -4,6 +4,7 @@ that protect the review, the most protective value wins (ADR-0002 §6)."""
 
 import tomllib
 from collections.abc import Callable
+from importlib.resources import files
 from pathlib import Path
 from typing import Annotated, Any, Self
 
@@ -22,7 +23,8 @@ DEFAULT_CONFIG_PATH = Path("pr-reviewer.toml")
 
 # The built-in path lists name nothing that belongs to one language,
 # ecosystem, or build tool, because a repository can be in any of them. Its
-# config lists its own build files, lockfiles, and generated code.
+# config lists its own build files, lockfiles, and generated code, or names
+# the languages whose lists are in LANGUAGES.
 
 # Always get a full review. Matching too much only costs a stronger model;
 # missing a file sends security code to a weaker review.
@@ -55,6 +57,14 @@ BUILT_IN_DECISIONS = (
 )
 # Markup formats, which get a light review whatever their size.
 BUILT_IN_DOCUMENTS = ("*.md", "*.markdown", "*.rst", "*.adoc")
+
+# One file per language, named in a config as languages = ["python"].
+LANGUAGES = files("pr_reviewer") / "languages"
+# A language only adds to these lists, so naming one can't remove a built-in
+# entry, add a document pattern, or raise a limit.
+LANGUAGE_LISTS = (
+    "high_risk_paths", "automation_paths", "decision_paths", "generated_paths",
+)
 
 
 def _as_patterns(patterns: tuple[str, ...]) -> tuple[str, ...]:
@@ -180,12 +190,42 @@ def load_settings(config_path: Path | None, flags: dict[str, Any]) -> Settings:
     # file is the first layer to set those.
     defaults = Settings().model_dump(exclude={"generated_paths"})
     try:
-        merged = merge_layers(defaults, _read_config(config_path), flags)
+        config = _with_languages(_read_config(config_path))
+        merged = merge_layers(defaults, config, flags)
         return Settings.model_validate(merged)
     except ValidationError as exc:
         raise PRReviewerError(f"Invalid settings: {_describe(exc)}") from exc
     except ValueError as exc:
         raise PRReviewerError(f"Invalid settings: {exc}") from exc
+
+
+def known_languages() -> list[str]:
+    names = (f.name for f in LANGUAGES.iterdir())
+    return sorted(n.removesuffix(".toml") for n in names if n.endswith(".toml"))
+
+
+def _with_languages(config: dict[str, Any]) -> dict[str, Any]:
+    """Adds the lists of each language the config names to its own lists, as
+    if it listed them itself. The config chooses them, not the pull request:
+    a language's generated files are skipped, and only the base branch may
+    lower a review (ADR-0002 §6)."""
+    names = config.get("languages", [])
+    if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+        raise ValueError('languages: should be a list of names, such as ["python"]')
+    unknown = [name for name in names if name not in known_languages()]
+    if unknown:
+        raise ValueError(
+            f"languages: no lists for {', '.join(unknown)}. "
+            f"There are lists for {', '.join(known_languages())}."
+        )
+    result = {key: value for key, value in config.items() if key != "languages"}
+    for name in names:
+        text = (LANGUAGES / f"{name}.toml").read_text(encoding="utf-8")
+        lists = tomllib.loads(text)
+        for key in LANGUAGE_LISTS:
+            if key in lists:
+                result[key] = _more_paths(lists[key], result.get(key, []))
+    return result
 
 
 def _read_config(path: Path | None) -> dict[str, Any]:

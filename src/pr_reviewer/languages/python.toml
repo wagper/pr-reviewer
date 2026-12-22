@@ -1,0 +1,18 @@
+# What a repository in Python adds to the built-in lists when its config has
+# languages = ["python"]. It's also a sample config to copy from.
+
+# Builds, dependencies, and tool settings. A change here steers every install,
+# test run, or check, so it gets a full review.
+automation_paths = [
+    "pyproject.toml", "setup.py", "setup.cfg", "MANIFEST.in",
+    "requirements*.txt", "requirements/", "constraints*.txt", "Pipfile",
+    "tox.ini", "noxfile.py", "pytest.ini", "mypy.ini", ".flake8", "ruff.toml",
+    ".ruff.toml", ".python-version",
+]
+
+# Lockfiles and generated code. They're never sent to a model, and the review
+# names them.
+generated_paths = [
+    "uv.lock", "poetry.lock", "pdm.lock", "Pipfile.lock", "pylock.toml",
+    "pylock.*.toml", "*_pb2.py", "*_pb2.pyi", "*_pb2_grpc.py",
+]

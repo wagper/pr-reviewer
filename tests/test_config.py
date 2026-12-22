@@ -1,3 +1,4 @@
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -7,7 +8,10 @@ from pr_reviewer.config import (
     BUILT_IN_DECISIONS,
     BUILT_IN_DOCUMENTS,
     BUILT_IN_HIGH_RISK,
+    LANGUAGE_LISTS,
+    LANGUAGES,
     Settings,
+    known_languages,
     load_settings,
     merge_layers,
 )
@@ -189,3 +193,57 @@ class TestLoadSettings:
         assert settings_hash(one.model_dump(mode="json")) == settings_hash(
             two.model_dump(mode="json")
         )
+
+
+class TestLanguages:
+    def test_a_language_adds_its_lists_to_the_configs_own(self, tmp_path):
+        path = write_config(
+            tmp_path, 'languages = ["python"]\ngenerated_paths = ["/vendor/"]'
+        )
+
+        settings = load_settings(path, {})
+
+        assert {"uv.lock", "/vendor/"} <= set(settings.generated_paths)
+        automation = set(settings.automation_paths)
+        assert {*BUILT_IN_AUTOMATION, "pyproject.toml"} <= automation
+
+    def test_languages_combine(self, tmp_path):
+        path = write_config(tmp_path, 'languages = ["python", "java"]')
+
+        settings = load_settings(path, {})
+
+        assert {"pyproject.toml", "pom.xml"} <= set(settings.automation_paths)
+        assert {"uv.lock", "*gradle.lockfile"} <= set(settings.generated_paths)
+
+    @pytest.mark.parametrize("language", known_languages())
+    def test_naming_a_language_is_the_same_as_pasting_its_file(
+        self, tmp_path, language
+    ):
+        named = write_config(tmp_path, f'languages = ["{language}"]')
+        named_settings = load_settings(named, {})
+        pasted = write_config(tmp_path, (LANGUAGES / f"{language}.toml").read_text())
+
+        assert named_settings == load_settings(pasted, {})
+
+    @pytest.mark.parametrize("language", known_languages())
+    def test_a_language_file_only_adds_valid_patterns(self, language):
+        lists = tomllib.loads((LANGUAGES / f"{language}.toml").read_text())
+
+        assert lists and set(lists) <= set(LANGUAGE_LISTS)
+        Settings.model_validate(lists)
+
+    def test_there_are_lists_for_python_and_java(self):
+        assert {"python", "java"} <= set(known_languages())
+
+    @pytest.mark.parametrize(
+        ("text", "message"),
+        [
+            ('languages = ["rust"]', "no lists for rust. There are lists for .*java"),
+            ('languages = ["../config"]', "no lists for ../config"),
+            ('languages = "python"', "should be a list of names"),
+        ],
+    )
+    def test_mistakes_have_clear_messages(self, tmp_path, text, message):
+        expected = f"Invalid settings: languages: {message}"
+        with pytest.raises(PRReviewerError, match=expected):
+            load_settings(write_config(tmp_path, text), {})

@@ -3,7 +3,7 @@ import json
 import pytest
 
 from fakes import FakeClient, FakeSource, every_tier, make_run
-from pr_reviewer.config import Settings
+from pr_reviewer.config import Settings, load_settings
 from pr_reviewer.errors import PRReviewerError
 from pr_reviewer.reviewer import review
 from pr_reviewer.runs import RunRecord
@@ -48,6 +48,27 @@ def test_leaves_out_generated_files_and_lockfiles_and_names_them():
     assert client.sent == DIFF
     assert result.generated_files == ["uv.lock"]
     assert "uv.lock" not in result.reviewed_files
+
+
+def test_reviews_a_python_and_java_diff_with_the_lists_for_both(tmp_path):
+    config = tmp_path / "pr-reviewer.toml"
+    config.write_text('languages = ["python", "java"]')
+    code = file_diff("src/main/java/com/shop/Cart.java", 10) + file_diff("cart.py", 10)
+    diff = (
+        file_diff("pom.xml", 10) + file_diff("service/gradle.lockfile", 900)
+        + file_diff("uv.lock", 900) + code
+    )
+    client = FakeClient()
+
+    result = review(
+        FakeSource(diff), every_tier(client), "prompt", make_run(),
+        settings=load_settings(config, {}),
+    )
+
+    assert result.triage is not None and result.triage.tier is Tier.FULL
+    assert result.triage.reasons == ["instructions and automation: pom.xml"]
+    assert result.generated_files == ["service/gradle.lockfile", "uv.lock"]
+    assert client.sent == file_diff("pom.xml", 10) + code
 
 
 def test_a_lockfile_only_diff_is_not_sent_to_a_model():

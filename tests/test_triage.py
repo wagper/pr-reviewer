@@ -112,6 +112,37 @@ class TestClassify:
             "src/dist/app.js": CODE,
         }
 
+    def test_the_python_and_java_lists_classify_their_files(self, tmp_path):
+        config = write_config(tmp_path, 'languages = ["python", "java"]')
+        settings = load_settings(config, {})
+
+        assert {
+            path: classify(path, settings)
+            for path in [
+                "pyproject.toml", "requirements/dev.txt", "uv.lock", "api/user_pb2.py",
+                "pom.xml", "service/build.gradle.kts",
+                "gradle/wrapper/gradle-wrapper.jar", "service/gradle.lockfile",
+                "src/main/java/com/shop/auth/LoginController.java",
+                "src/main/java/com/shop/build/Cart.java", "src/shop/cart.py",
+                "AGENTS.md",
+            ]
+        } == {
+            "pyproject.toml": INSTRUCTIONS,
+            "requirements/dev.txt": INSTRUCTIONS,
+            "uv.lock": GENERATED,
+            "api/user_pb2.py": GENERATED,
+            "pom.xml": INSTRUCTIONS,
+            "service/build.gradle.kts": INSTRUCTIONS,
+            # It runs on every build, so it's reviewed, never skipped.
+            "gradle/wrapper/gradle-wrapper.jar": INSTRUCTIONS,
+            "service/gradle.lockfile": GENERATED,
+            "src/main/java/com/shop/auth/LoginController.java": HIGH_RISK,
+            # A package named build isn't build output.
+            "src/main/java/com/shop/build/Cart.java": CODE,
+            "src/shop/cart.py": CODE,
+            "AGENTS.md": INSTRUCTIONS,
+        }
+
     @pytest.mark.parametrize(
         ("path", "expected"),
         [

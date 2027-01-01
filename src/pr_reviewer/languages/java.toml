@@ -1,0 +1,15 @@
+# What a repository built with Maven or Gradle adds to the built-in lists when
+# its config has languages = ["java"]. It's also a sample config to copy from.
+
+# Builds, dependencies, and the build tools' wrappers. The Gradle wrapper's jar
+# and its download URL run on every build, so they're reviewed, never skipped.
+automation_paths = [
+    "pom.xml", ".mvn/", "mvnw", "mvnw.cmd",
+    "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts",
+    "gradle.properties", "gradle/", "gradlew", "gradlew.bat",
+]
+
+# Gradle's dependency lockfiles. Build output (target/, build/) is left out:
+# it's rarely committed, and "build" is also a common package name, so
+# skipping it could hide code.
+generated_paths = ["*gradle.lockfile"]

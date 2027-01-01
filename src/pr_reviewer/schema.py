@@ -46,11 +46,45 @@ class ReviewResult(BaseModel):
     findings: list[Finding]
 
 
+class FileClass(str, Enum):
+    """What a changed file is, which decides how much review it needs.
+    Listed from the strictest treatment to the least strict."""
+
+    HIGH_RISK = "high_risk"
+    # Text that steers agents, CI, or tools: instruction files, workflows,
+    # CODEOWNERS, build and tool config.
+    INSTRUCTIONS_AND_AUTOMATION = "instructions_and_automation"
+    DECISION_DOCUMENT = "decision_document"
+    CODE = "code"
+    DOCUMENT = "document"
+    # Generated files and lockfiles.
+    GENERATED = "generated"
+
+
+class Tier(str, Enum):
+    SKIP = "skip"
+    LIGHT = "light"
+    FULL = "full"
+
+
+class Triage(BaseModel):
+    """How much review a diff gets, and why. ADR-0002 §5.2."""
+
+    tier: Tier
+    reasons: list[str]
+    classes: dict[str, FileClass]
+
+
 class Review(BaseModel):
     """The model's findings plus what was and was not covered."""
 
     findings: list[Finding]
     reviewed_files: list[str]
+    # Left out because the diff was too large for the model.
     skipped_files: list[str]
+    # Generated files and lockfiles, left out on purpose.
+    generated_files: list[str] = Field(default_factory=list)
     # Findings about lines the model wasn't shown, kept to measure how often.
     rejected_findings: list[Finding] = Field(default_factory=list)
+    # None in runs saved before triage existed.
+    triage: Triage | None = None

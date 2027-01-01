@@ -1,0 +1,9 @@
+# The setup this project is tested with on a laptop. It isn't a default: the
+# tool names no model, so any model Ollama can run works too.
+#
+#   ollama pull gemma3
+#   uv run pr-reviewer review-file my.diff --config examples/local-test.toml
+#
+# Or copy it to pr-reviewer.toml in the folder you run from. Expect many wrong
+# findings from a model this small.
+model = "gemma3"

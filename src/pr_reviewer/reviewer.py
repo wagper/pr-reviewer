@@ -28,6 +28,7 @@ def review(
     the light and full tiers."""
     snapshot = source.fetch()
     run.source = snapshot.source
+    run.repository = snapshot.repository
     run.head_sha = snapshot.head_sha
     run.base_sha = snapshot.base_sha
     run.diff = snapshot.diff

@@ -24,6 +24,7 @@ class RunRecord(BaseModel):
 
     # What was reviewed, and exactly what the model was sent
     source: str | None = None
+    repository: str | None = None
     head_sha: str | None = None
     base_sha: str | None = None
     diff: str | None = None
@@ -67,12 +68,17 @@ def new_run(
     )
 
 
-def save_run(run: RunRecord, folder: Path = RUNS_DIR) -> Path:
+def private_folder(folder: Path) -> None:
+    """Makes the folder if needed. What goes in it contains other people's
+    code, so it's kept out of any git repository."""
     folder.mkdir(parents=True, exist_ok=True)
-    # Runs contain other people's code, so keep them out of any git repo.
     ignore = folder / ".gitignore"
     if not ignore.exists():
         ignore.write_text("*\n")
+
+
+def save_run(run: RunRecord, folder: Path = RUNS_DIR) -> Path:
+    private_folder(folder)
     path = folder / f"{run.id}.json"
     path.write_text(run.model_dump_json(indent=2))
     return path

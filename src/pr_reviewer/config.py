@@ -86,8 +86,9 @@ Patterns = Annotated[tuple[str, ...], AfterValidator(_as_patterns)]
 class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    # Reviews every tier, unless light_model is set.
-    model: str = "gemma3"
+    # Reviews every tier, unless light_model is set. No default: the tool
+    # isn't tied to any model, so the config or --model names one.
+    model: str | None = None
     # A cheaper model for light reviews.
     light_model: str | None = None
     ollama_url: str = "http://localhost:11434"

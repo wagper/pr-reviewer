@@ -14,4 +14,5 @@ class LocalFileDiffSource:
             diff = self.path.read_text(encoding="utf-8", errors="replace")
         except OSError as exc:
             raise PRReviewerError(f"Cannot read {self.path}: {exc.strerror}") from exc
-        return Snapshot(diff=diff, source=str(self.path))
+        # Resolved, so "x.diff" and "./x.diff" are the same diff file.
+        return Snapshot(diff=diff, source=str(self.path.resolve()))

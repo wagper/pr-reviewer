@@ -9,7 +9,8 @@ def split_grounded(
 ) -> tuple[list[Finding], list[Finding]]:
     """Returns (grounded, rejected). A finding whose lines exist only on the
     other side of the diff is kept with its side corrected: small models often
-    mislabel the side of lines they cite correctly."""
+    mislabel the side of lines they cite correctly. A path written as git's
+    "a/x.py" or "b/x.py" is corrected to the diff's "x.py"."""
     by_path: dict[str, ShownLines] = {}
     for file in shown:
         seen = by_path.get(file.path, ShownLines(frozenset(), frozenset()))
@@ -20,25 +21,29 @@ def split_grounded(
     grounded: list[Finding] = []
     rejected: list[Finding] = []
     for finding in findings:
-        side = _grounded_side(finding, by_path)
-        if side is None:
+        place = _grounded(finding, by_path)
+        if place is None:
             rejected.append(finding)
         else:
-            grounded.append(finding.model_copy(update={"side": side}))
+            path, side = place
+            grounded.append(finding.model_copy(update={"file": path, "side": side}))
     return grounded, rejected
 
 
-def _grounded_side(finding: Finding, by_path: dict[str, ShownLines]) -> Side | None:
-    lines = by_path.get(finding.file)
-    if lines is None and finding.file[:2] in ("a/", "b/"):
-        lines = by_path.get(finding.file[2:])
+def _grounded(
+    finding: Finding, by_path: dict[str, ShownLines]
+) -> tuple[str, Side] | None:
+    path = finding.file
+    if path not in by_path and path[:2] in ("a/", "b/"):
+        path = path[2:]
+    lines = by_path.get(path)
     if lines is None:
         return None
 
     other = Side.NEW if finding.side is Side.OLD else Side.OLD
     for side in (finding.side, other):
         if _covers(lines.old if side is Side.OLD else lines.new, finding):
-            return side
+            return path, side
     return None
 
 

@@ -1,4 +1,5 @@
-"""Command-line entry point: `pr-reviewer review-file | review-pr | rerun`."""
+"""Command-line entry point:
+`pr-reviewer review-file | review-pr | rerun | dismiss | dismissed`."""
 
 import argparse
 import sys
@@ -13,19 +14,20 @@ from pr_reviewer.clients.ollama import OllamaClient
 from pr_reviewer.config import DEFAULT_CONFIG_PATH, Settings, load_settings
 from pr_reviewer.errors import PRReviewerError
 from pr_reviewer.prompts import SYSTEM_PROMPT
-from pr_reviewer.report import print_review, printable_lines
+from pr_reviewer.report import print_dismissed, print_review, printable_lines
 from pr_reviewer.reviewer import review
 from pr_reviewer.runs import RunRecord, load_run, new_run, save_run
-from pr_reviewer.schema import Review, Tier
+from pr_reviewer.schema import DismissReason, Review, Tier
 from pr_reviewer.sources.base import DiffSource
 from pr_reviewer.sources.github import GitHubPRDiffSource
 from pr_reviewer.sources.local import LocalFileDiffSource
 from pr_reviewer.sources.recorded import RecordedRunSource
+from pr_reviewer.store import FindingStore
 
 
 def _add_settings_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
-        "--model", help="Ollama model for every tier; overrides the config file"
+        "--model", help="model for every tier; overrides the config file"
     )
     parser.add_argument(
         "--config",
@@ -57,6 +59,16 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     rerun_parser.add_argument("run_file", type=Path, help="e.g. runs/<id>.json")
 
+    dismiss_parser = subparsers.add_parser(
+        "dismiss", help="Hide a finding while its code stays the same."
+    )
+    dismiss_parser.add_argument("finding_id", type=int, help="the number after #")
+    dismiss_parser.add_argument(
+        "--reason", required=True, choices=[r.value for r in DismissReason]
+    )
+
+    subparsers.add_parser("dismissed", help="List dismissed findings.")
+
     return parser
 
 
@@ -64,6 +76,13 @@ def main() -> None:
     args = _build_parser().parse_args()
 
     try:
+        if args.command == "dismiss":
+            _dismiss(args.finding_id, DismissReason(args.reason))
+            return
+        if args.command == "dismissed":
+            print_dismissed(FindingStore().dismissed())
+            return
+
         source: DiffSource
         previous: RunRecord | None = None
         if args.command == "rerun":
@@ -83,10 +102,16 @@ def main() -> None:
             settings, system_prompt, rerun_of=previous.id if previous else None
         )
         result = _recorded_review(source, _clients(settings), settings, run, previous)
-        print_review(result, run.model)
+        print_review(result, run.model, FindingStore().record(run, result))
     except PRReviewerError as exc:
         # Messages can quote a server's answer or a path from the diff.
         sys.exit(f"error: {printable_lines(str(exc), '  ')}")
+
+
+def _dismiss(finding_id: int, reason: DismissReason) -> None:
+    FindingStore().dismiss(finding_id, reason)
+    print(f"Dismissed #{finding_id} as {reason.value}. Reviews hide it while "
+          "its code and category stay the same.")
 
 
 def _settings(args: argparse.Namespace) -> Settings:
@@ -96,6 +121,10 @@ def _settings(args: argparse.Namespace) -> Settings:
 
 def _clients(settings: Settings) -> dict[Tier, ModelClient]:
     """A client for each tier that sends anything to a model."""
+    if settings.model is None:
+        raise PRReviewerError(
+            "No model is set. Set model in pr-reviewer.toml, or pass --model."
+        )
     return {
         Tier.LIGHT: OllamaClient(settings, settings.light_model or settings.model),
         Tier.FULL: OllamaClient(settings, settings.model),

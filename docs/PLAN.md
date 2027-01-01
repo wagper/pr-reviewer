@@ -4,7 +4,7 @@ How this project gets from a command-line tool to the system described in
 [ADR-0002](ADRs/adr-0002-ai-code-review-system.md), one step at a time. The
 ADR decides what to build. This file decides the order and tracks progress.
 
-**Next up: step 4.**
+**Next up: step 5.**
 
 ## How to work through it
 
@@ -75,8 +75,8 @@ run. Step 6 needs that history, and it can't be recreated later.
   - **Input:** exactly what the model was sent, the original diff, pull
     request URL, head and base commits
   - **Setup:** model name and digest, settings and their hash.
-    The digest matters because a name like `gemma3` can point to a different
-    model after an update.
+    The digest matters because a model's name can point to a different model
+    after an update.
   - **Result:** the model's raw answer, findings, reviewed and skipped files,
     or the error
   - **Cost:** start time, duration, token counts
@@ -170,26 +170,27 @@ of a fresh list.
 
 **Build**
 
-- [ ] Fingerprint each finding from the repository, the file, and the code it
-      points at, normalised. Leave out line numbers, which move, and the
-      category and wording, which the model changes between runs. In the
-      ADR's terms, the anchor is the file and that code, and the evidence
-      hash covers the same code.
-- [ ] Store findings in SQLite and label each as new, still open, or gone.
+- [x] Fingerprint each finding from the repository, the file, and the code it
+      points at, normalised. Leave out line numbers, which move, the side,
+      because unchanged lines are on both, and the category and wording,
+      which the model changes between runs. In the ADR's terms, the anchor is
+      the file and that code, and the evidence hash covers the same code.
+- [x] Store findings in SQLite and label each as new, still open, or gone.
       Each stored finding has its own ID, because two problems can share a
       fingerprint; step 8 records what it posted by this ID. Findings on
       unchanged code stay open even if the model doesn't repeat them, but
       only while the review is set up the same way. Today that means the
-      model and its digest, the prompt, and the settings hash. Dependencies
-      (step 5) and the repository's instructions count once the tool reads
-      them. Log every identity decision, so step 6 can measure the matching.
-- [ ] Tell apart different problems on the same code, which share a
+      model and its digest, the prompt, and the settings hash. A model that
+      doesn't report a digest keeps nothing open that it doesn't raise
+      again. Dependencies (step 5) and the repository's instructions count
+      once the tool reads them. Log every identity decision, so step 6 can measure the matching.
+- [x] Tell apart different problems on the same code, which share a
       fingerprint. A different category counts as new, or as "possibly
       dismissed before" if the stored one was dismissed. Each stored finding
       matches at most one finding from the new run. This shows some duplicates
       when the model changes its mind about a category. The ADR prefers that
       to dropping a real problem.
-- [ ] `dismiss` command with a reason: wrong, duplicate, nit, won't fix, or
+- [x] `dismiss` command with a reason: wrong, duplicate, nit, won't fix, or
       fixed elsewhere. Dismissed findings stay hidden until the code changes.
       Every review says how many are hidden and how to list them, because a
       new problem with the same code and category can still match a dismissed
@@ -200,7 +201,8 @@ tests move the code, reword the finding, and change its category. The matching
 tests put two different problems on the same line.
 
 **Leave for later:** matching findings that are similar but not identical. It
-needs labelled examples from step 6.
+needs labelled examples from step 6, and the decision log shows how often
+each model cites a slightly different range or changes a category.
 
 **Done when:** inserting blank lines above a finding doesn't make it new.
 

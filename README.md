@@ -11,38 +11,45 @@ The design is accepted and implementation has just started. Today it is a
 command-line tool that reviews a diff with a local model and prints the
 findings. It never posts to GitHub. Each pull request first gets a tier
 (skip, light, or full) from what its files are and how much code changed.
-Findings about lines that aren't in the diff are dropped and counted. Expect
-many wrong findings from small models such as `gemma3`.
+Findings about lines that aren't in the diff are dropped and counted. A
+second review of the same pull request or diff file says which findings are
+new, still open, or gone. It works with any model Ollama can run, and names
+none of its own. Expect many wrong findings from small models.
 
 ## Usage
 
-Needs [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com) running.
+Needs [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com) running,
+and a model to review with. There is no default model: set `model` in the
+config file below, or pass `--model`.
 
 ```bash
-ollama pull gemma3
+ollama pull <model>
 
 # Review a public GitHub PR
-uv run pr-reviewer review-pr https://github.com/owner/repo/pull/123
+uv run pr-reviewer review-pr https://github.com/owner/repo/pull/123 --model <model>
 
 # Review a local diff
 git diff > my.diff
-uv run pr-reviewer review-file my.diff
+uv run pr-reviewer review-file my.diff --model <model>
 ```
+
+[examples/local-test.toml](examples/local-test.toml) is the setup this project
+is tested with on a laptop.
 
 ### Settings
 
 Put any of these in a `pr-reviewer.toml` file in the folder you run from, or
-pass another file with `--config`. These are the defaults:
+pass another file with `--config`. `model` has no default. These are the
+others:
 
 ```toml
-model = "gemma3"
 ollama_url = "http://localhost:11434"
 context_tokens = 32768      # shared by the diff and the answer
 max_answer_tokens = 4096
 timeout_seconds = 600
 ```
 
-`light_model = "gemma3:1b"` picks a model for light reviews; unset, they use
+`light_model` picks a cheaper model for light reviews; unset, they use
 `model`. `--model <name>` overrides the file for a single run, for every tier.
 The settings that sort files for triage are below.
 
@@ -135,6 +142,38 @@ uv run pr-reviewer rerun runs/<id>.json
 `review-pr` uses GitHub's API, which allows 60 requests an hour without a
 token (each review uses two). Set `GITHUB_TOKEN` for more, or for private
 repos.
+
+### Findings over time
+
+Each finding gets a number, such as `#4`, that it keeps in later reviews of
+the same pull request or diff file. A review compares itself with the last
+one and labels each finding:
+
+- **new**: not seen in this pull request before.
+- **still open**: raised again. A finding also stays open when the model
+  doesn't repeat it, as long as its code and the review's setup (model,
+  model version, prompt, settings) are unchanged.
+- **gone**: its code changed, or the setup changed and the new setup didn't
+  raise it. A model that doesn't say which version it is keeps nothing open
+  that it doesn't raise again.
+
+A finding is recognised by its repository, its file, and the code it points
+at, with blank lines and spacing ignored. So it survives code moving up or
+down and the model rewording it. It doesn't survive the model citing a
+different range of lines, or giving it another category: those show as a new
+finding next to the old one. Findings are kept in `runs/findings.db`.
+
+```bash
+# Hide a finding while its code stays the same
+uv run pr-reviewer dismiss 4 --reason wrong  # or duplicate, nit, wont-fix, fixed-elsewhere
+
+# List dismissed findings
+uv run pr-reviewer dismissed
+```
+
+A dismissed finding stays dismissed in every pull request of the repository,
+and every review says how many findings it hid. To review a local diff again,
+regenerate the same file: `git diff > my.diff`.
 
 ## Development
 

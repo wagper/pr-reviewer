@@ -17,13 +17,21 @@ API_URL = "https://api.github.com"
 DEFAULT_TIMEOUT = 30.0
 
 
+def repository(pr_url: str) -> str | None:
+    """The repository a pull request URL belongs to, or None if it isn't one."""
+    match = PR_URL_RE.search(pr_url)
+    # GitHub ignores case in owner and repository names.
+    return f"github.com/{match['owner']}/{match['repo']}".lower() if match else None
+
+
 class GitHubPRDiffSource:
     def __init__(self, pr_url: str) -> None:
         match = PR_URL_RE.search(pr_url)
         if not match:
             raise PRReviewerError(f"Could not parse a GitHub PR URL from: {pr_url}")
-        self.owner = match["owner"]
-        self.repo = match["repo"]
+        # Lowercased, so every spelling of a pull request is the same one.
+        self.owner = match["owner"].lower()
+        self.repo = match["repo"].lower()
         self.number = match["number"]
 
     def fetch(self) -> Snapshot:
@@ -43,6 +51,7 @@ class GitHubPRDiffSource:
             source=f"https://github.com/{self.owner}/{self.repo}/pull/{self.number}",
             head_sha=head,
             base_sha=base,
+            repository=f"github.com/{self.owner}/{self.repo}",
         )
 
     def _get(self, url: str, accept: str) -> str:

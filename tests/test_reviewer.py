@@ -117,7 +117,7 @@ def test_records_the_input_and_exactly_what_the_model_was_sent():
     reviewed(DIFF, FakeClient(max_chars=500), run)
 
     assert run.diff == DIFF
-    assert run.source == "test.diff"
+    assert (run.source, run.repository) == ("test.diff", "local")
     assert run.model_input == file_diff("a.py", 10) + file_diff("b.py", 10)
     assert (run.raw_answer, run.prompt_tokens, run.answer_tokens) == (
         '{"findings": []}', 10, 5)

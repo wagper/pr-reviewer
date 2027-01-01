@@ -50,3 +50,12 @@ def make_run() -> RunRecord:
 
 def every_tier(client: ModelClient) -> dict[Tier, ModelClient]:
     return {Tier.LIGHT: client, Tier.FULL: client}
+
+
+def new_file_diff(*lines: str, path: str = "app.py") -> str:
+    """A diff that adds a file with these lines, numbered from 1."""
+    body = "".join(f"+{line}\n" for line in lines)
+    return (
+        f"diff --git a/{path} b/{path}\nnew file mode 100644\n--- /dev/null\n"
+        f"+++ b/{path}\n@@ -0,0 +1,{len(lines)} @@\n{body}"
+    )

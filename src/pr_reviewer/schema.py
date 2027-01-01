@@ -46,6 +46,16 @@ class ReviewResult(BaseModel):
     findings: list[Finding]
 
 
+class DismissReason(str, Enum):
+    """Why a person dismissed a finding. ADR-0002 §7."""
+
+    WRONG = "wrong"
+    DUPLICATE = "duplicate"
+    NIT = "nit"
+    WONT_FIX = "wont-fix"
+    FIXED_ELSEWHERE = "fixed-elsewhere"
+
+
 class FileClass(str, Enum):
     """What a changed file is, which decides how much review it needs.
     Listed from the strictest treatment to the least strict."""

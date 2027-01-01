@@ -318,13 +318,21 @@ Dedup, idempotency, carry-over, dismissal, and auto-resolve all depend
 on identity surviving rebases, line moves, and model rephrasing.
 Fingerprint = (repository, root-cause anchor, evidence hash), where
 the anchor is a symbol/AST node or normalised code span, not a line
-number. Category is excluded from the exact key — the model assigns it
+number, and the evidence hash is a hash of the normalised code the
+finding cites — never of the model's wording, which changes between
+runs as much as its category does. Where the anchor is itself a code
+span (the first version anchors on file path plus normalised span),
+the two coincide. Category is excluded from the exact key — the model assigns it
 and it flips between runs; category participates only in fuzzy matching
 as a soft signal. An exact-key match whose categories differ falls
 through to fuzzy matching rather than silently dropping one of two
 distinct issues citing the same code. Prior findings on unchanged code are sticky: they
 persist across re-runs unless the code, its dependencies, or governing
-config/instructions changed, which directly counters flapping (§3). Matching is two-stage: exact fingerprint, then fuzzy
+config/instructions changed, which directly counters flapping (§3).
+The model, its version, and the prompt count as governing config: a
+finding is never carried into a run by a different model or prompt,
+which would show it as that run's finding without it ever being
+raised there. Matching is two-stage: exact fingerprint, then fuzzy
 semantic match (anchor proximity + category + embedding similarity of
 root-cause description) above a calibrated threshold, with match
 precision/recall measured on labelled pairs. Dedup against human
@@ -343,8 +351,10 @@ gates the exemption so severity inflation cannot reopen the flood. Hard policy g
 permissions and audience rechecked at publish, opt-outs, severity
 floors, guardrails (§6). Policy beats score.
 
-Publishing is idempotent via a reserve-then-post ledger keyed by
-fingerprint. Incremental re-review on push; fixed comments resolved;
+Publishing is idempotent via a reserve-then-post ledger keyed by the
+stored finding's own ID, not its fingerprint: distinct findings can
+share a fingerprint (§5.7's category fall-through), and a ledger keyed
+by fingerprint would never post the second. Incremental re-review on push; fixed comments resolved;
 dismissed findings never re-raised unchanged. Huge PRs get hierarchical
 review with named partial coverage; silent truncation is prohibited.
 
@@ -670,3 +680,4 @@ confirmation before phase 4.
 | 2026-12-14 | V2 after external review: decision changed to A′-first with specialists by ablation; parametric cost model; agent-authored PR section; suppression-focused security; merge-time rule; specified triage, calibration, finding identity; stratified funnel audit; per-knob config classification; phase-locked knobs; coverage in check run; rollout gates with primary metrics and non-inferiority margins; normative-doc consistency demoted to plugin phase. Pushbacks retained: instructions remain head-branch rather than base-branch; document splits at acceptance, not before; Deciders left blank rather than invented. |
 | 2026-12-14 | V2 patch after second external review: stated hypotheses H1–H5 with kill criteria and value premise (§4); cost anchors relabelled as Copilot's own prices with tail-cost budgeting and runner minutes (§8); A′ flapping con restored with agreement metric and sticky findings (§3, §5.7, §10); read-only allowlisted audience-scoped tools restored (§9); dual-run base/head instruction review and fork base instructions (§6); severity-floor guardrail direction corrected, comment cap cannot cut high-severity, generated/vendored rules from base (§6, §5.8); generation supersession only on head/dependency-touching base changes (§5.1); coverage check neutral (§7); ablation statistical-power check (§10); pre-human loop independence and no questions to agents (§5.9); patch verification via repo setup steps on firewalled runners (§5.6); trivial-delta, bot-account aggregation, fingerprint-category fixes. |
 | 2026-12-14 | V3 after third external review: H3 end-to-end on real adjudicated PRs vs. human baseline; H4 paired with latency, H5 measured raw without carry-over, hypotheses tied to phases (§4, §12); dual-run instruction check fresh both sides with reproduction (§6); high-severity questions exempt from caps/budgets (§5.8, §7); general scrutiny rule + Source column + most-protective-wins (§6); base changes never cancel (§5.1); fingerprint category-mismatch fallthrough (§5.7); consistency pass. Remaining decisions are Deciders': ratify H1–H5, price a severity-weighted true positive, choose H3's baseline. Further AI review rounds are explicitly stopped — the document grew \~20% per round and remaining questions are not review-settleable. |
+| 2027-01-01 | Clarifications before building finding identity: the evidence hash covers the cited code, never the model's wording (§5.7); the model, its version, and the prompt count as governing config for sticky findings, a deliberate addition (§5.7); the publishing ledger is keyed by stored finding ID, not fingerprint (§5.8). |

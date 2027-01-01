@@ -13,7 +13,7 @@ from pr_reviewer.clients.ollama import OllamaClient
 from pr_reviewer.config import DEFAULT_CONFIG_PATH, Settings, load_settings
 from pr_reviewer.errors import PRReviewerError
 from pr_reviewer.prompts import SYSTEM_PROMPT
-from pr_reviewer.report import print_review
+from pr_reviewer.report import print_review, printable_lines
 from pr_reviewer.reviewer import review
 from pr_reviewer.runs import RunRecord, load_run, new_run, save_run
 from pr_reviewer.schema import Review, Tier
@@ -85,7 +85,8 @@ def main() -> None:
         result = _recorded_review(source, _clients(settings), settings, run, previous)
         print_review(result, run.model)
     except PRReviewerError as exc:
-        sys.exit(f"error: {exc}")
+        # Messages can quote a server's answer or a path from the diff.
+        sys.exit(f"error: {printable_lines(str(exc), '  ')}")
 
 
 def _settings(args: argparse.Namespace) -> Settings:

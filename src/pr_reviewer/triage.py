@@ -97,15 +97,6 @@ def strictest(classes: Iterable[FileClass]) -> FileClass:
     return min(classes, key=order.index)
 
 
-def next_to_drop(
-    files: Sequence[NumberedFile], classes: dict[str, FileClass]
-) -> NumberedFile:
-    """The file to leave out when the diff doesn't fit: the least strict
-    class first, and the largest within it, which keeps the most files."""
-    order = list(FileClass)
-    return max(files, key=lambda f: (order.index(classes[f.path]), len(f.text)))
-
-
 def matches(path: str, pattern: str, *, folders: bool = True) -> bool:
     """Reads the pattern like a line of .gitignore, ignoring case:
 

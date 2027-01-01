@@ -19,7 +19,10 @@ def print_review(
         _print_triage(review.triage, model)
 
     reviewed = len(review.reviewed_files)
-    total = reviewed + len(review.skipped_files) + len(review.generated_files)
+    # A file can be both reviewed and skipped, when a line of it is too long.
+    total = len(
+        {*review.reviewed_files, *review.skipped_files, *review.generated_files}
+    )
 
     if review.generated_files:
         print("Not reviewed, because they are generated files or lockfiles:")
@@ -28,16 +31,21 @@ def print_review(
         print()
 
     if review.skipped_files:
-        print("PARTIAL REVIEW. Too large for the model:")
+        print("PARTIAL REVIEW. Parts too large for the model were left out of:")
         for path in review.skipped_files:
             print(f"  {printable(path)}")
         print()
 
     # Said every time, because silence reads as approval (ADR-0002 §2, §7).
     if review.reviewed_files:
+        # Each pass sees only its part, so a problem across parts can be missed.
+        passes = (
+            f", in {review.passes} passes that each saw part of the diff"
+            if review.passes > 1 else ""
+        )
         print(
-            f"Reviewed {reviewed} of {total} file{'s' if total != 1 else ''}. "
-            "The model saw only the diff, not the rest of each file."
+            f"Reviewed {reviewed} of {total} file{'s' if total != 1 else ''}"
+            f"{passes}. The model saw only the diff, not the rest of each file."
         )
     else:
         print("Nothing was reviewed.")

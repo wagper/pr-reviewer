@@ -1,3 +1,4 @@
+import json
 import subprocess
 import sys
 
@@ -82,7 +83,7 @@ def test_failed_run_is_still_saved_with_its_error(tmp_path, monkeypatch):
     [saved] = (tmp_path / "runs").glob("*.json")
     record = load_run(saved)
     assert "invalid format" in record.error
-    assert record.raw_answer == "bad"
+    assert [call.raw_answer for call in record.calls] == ["bad"]
     assert record.model_digest == "sha256:abc"
     assert record.duration_seconds is not None
 
@@ -135,3 +136,26 @@ def test_rerun_warns_when_the_model_has_changed(tmp_path, monkeypatch, capsys, d
     )
 
     assert ("the model has changed" in capsys.readouterr().err) is warned
+
+
+def test_a_run_saved_before_passes_keeps_its_one_call(tmp_path):
+    run = make_run()
+    old = run.model_dump(mode="json", exclude={"calls"}) | {
+        "model_input": "input", "raw_answer": "answer",
+        "prompt_tokens": 7, "answer_tokens": 3,
+    }
+    path = tmp_path / "old.json"
+    path.write_text(json.dumps(old))
+
+    [call] = load_run(path).calls
+
+    assert (call.model_input, call.raw_answer) == ("input", "answer")
+    assert (call.prompt_tokens, call.answer_tokens, call.too_large) == (7, 3, False)
+
+
+def test_a_run_that_failed_before_calling_the_model_has_no_calls(tmp_path):
+    run = make_run()
+    path = tmp_path / "old.json"
+    path.write_text(json.dumps(run.model_dump(mode="json", exclude={"calls"})))
+
+    assert load_run(path).calls == []

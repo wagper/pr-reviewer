@@ -1,19 +1,20 @@
-"""Orchestrates: diff source -> triage -> prompt -> model client -> Review.
+"""Orchestrates: diff source -> triage -> passes -> model client -> Review.
 Records each step in the run as it happens, so a failed run keeps what it got."""
 
 from collections.abc import Mapping
 
 from pydantic import ValidationError
 
+from pr_reviewer.budget import input_budget, plan_passes
 from pr_reviewer.clients.base import ModelClient
 from pr_reviewer.config import Settings
 from pr_reviewer.diff import number_lines, split_by_file
 from pr_reviewer.errors import ContextWindowExceededError, PRReviewerError
 from pr_reviewer.grounding import split_grounded
-from pr_reviewer.runs import RunRecord
-from pr_reviewer.schema import FileClass, Review, ReviewResult, Tier
+from pr_reviewer.runs import ModelCall, RunRecord
+from pr_reviewer.schema import FileClass, Finding, Review, ReviewResult, Tier
 from pr_reviewer.sources.base import DiffSource
-from pr_reviewer.triage import next_to_drop, triage
+from pr_reviewer.triage import triage
 
 
 def review(
@@ -47,28 +48,40 @@ def review(
             skipped_files=[],
             generated_files=generated,
             triage=triaged,
+            passes=0,
         )
 
     client = clients[triaged.tier]
     run.model = client.model
     run.model_digest = client.model_digest()
 
-    skipped: list[str] = []
-    while files:
-        model_input = "".join(f.text for f in files)
+    plan = plan_passes(files, input_budget(settings, system_prompt))
+    queue, skipped = plan.passes, list(plan.skipped)
+    findings: list[Finding] = []
+    rejected: list[Finding] = []
+    reviewed: list[str] = []
+    passes = 0
+    while queue:
+        parts = queue.pop(0)
+        model_input = "".join(part.text for part in parts)
         try:
             reply = client.review(system_prompt, model_input)
         except ContextWindowExceededError:
-            # Low-risk files go first, so what matters most is still reviewed.
-            dropped = next_to_drop(files, triaged.classes)
-            files.remove(dropped)
-            skipped.append(dropped.path)
+            run.calls.append(ModelCall(model_input=model_input, too_large=True))
+            # The estimate was too generous for this model, so what's left is
+            # planned again at half the size.
+            rest = [part for later in queue for part in later]
+            replanned = plan_passes(parts + rest, len(model_input) // 2)
+            queue = replanned.passes
+            skipped += replanned.skipped
             continue
 
-        run.model_input = model_input
-        run.raw_answer = reply.raw_answer
-        run.prompt_tokens = reply.prompt_tokens
-        run.answer_tokens = reply.answer_tokens
+        run.calls.append(ModelCall(
+            model_input=model_input,
+            raw_answer=reply.raw_answer,
+            prompt_tokens=reply.prompt_tokens,
+            answer_tokens=reply.answer_tokens,
+        ))
         if not reply.complete:
             raise PRReviewerError(
                 "The model's answer hit max_answer_tokens before it finished."
@@ -79,20 +92,23 @@ def review(
             raise PRReviewerError(
                 "The model returned findings in an invalid format."
             ) from exc
-        grounded, rejected = split_grounded(result.findings, files)
-        return Review(
-            findings=grounded,
-            reviewed_files=[f.path for f in files],
-            skipped_files=skipped,
-            generated_files=generated,
-            rejected_findings=rejected,
-            triage=triaged,
-        )
+        # Each pass is held to what it showed the model.
+        grounded, outside = split_grounded(result.findings, parts)
+        findings += grounded
+        rejected += outside
+        reviewed += [part.path for part in parts]
+        passes += 1
 
     return Review(
-        findings=[],
-        reviewed_files=[],
-        skipped_files=skipped,
+        findings=findings,
+        reviewed_files=_once(reviewed),
+        skipped_files=_once(skipped),
         generated_files=generated,
+        rejected_findings=rejected,
         triage=triaged,
+        passes=passes,
     )
+
+
+def _once(paths: list[str]) -> list[str]:
+    return list(dict.fromkeys(paths))

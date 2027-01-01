@@ -3,7 +3,7 @@ import pytest
 from pr_reviewer.config import Settings, load_settings
 from pr_reviewer.diff import WHOLE_DIFF, NumberedFile, ShownLines
 from pr_reviewer.schema import FileClass, Tier
-from pr_reviewer.triage import classify, matches, next_to_drop, triage
+from pr_reviewer.triage import classify, matches, triage
 
 HIGH_RISK = FileClass.HIGH_RISK
 INSTRUCTIONS = FileClass.INSTRUCTIONS_AND_AUTOMATION
@@ -350,31 +350,3 @@ class TestTriage:
         result = tier_of(file("uv.lock"), file("src/app.py", 1))
 
         assert result.classes == {"uv.lock": GENERATED, "src/app.py": CODE}
-
-
-class TestNextToDrop:
-    def drop_all(self, files: list[NumberedFile]) -> list[str]:
-        classes = triage(files, REPO).classes
-        order = []
-        while files:
-            dropped = next_to_drop(files, classes)
-            files.remove(dropped)
-            order.append(dropped.path)
-        return order
-
-    def test_drops_low_risk_files_first_even_when_high_risk_ones_are_larger(self):
-        files = [
-            file("src/auth/login.py", size=900),
-            file("docs/adr/0001.md", size=700),
-            file("src/app.py", size=500),
-            file("README.md", size=100),
-        ]
-
-        assert self.drop_all(files) == [
-            "README.md", "src/app.py", "docs/adr/0001.md", "src/auth/login.py"
-        ]
-
-    def test_drops_the_largest_file_of_a_class_first(self):
-        files = [file("a.py", size=10), file("b.py", size=30), file("c.py", size=20)]
-
-        assert self.drop_all(files) == ["b.py", "c.py", "a.py"]

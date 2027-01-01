@@ -10,7 +10,7 @@ from pr_reviewer.errors import PRReviewerError
 from pr_reviewer.runs import load_run, save_run, settings_hash
 from pr_reviewer.sources.recorded import RecordedRunSource
 
-SETTINGS = {"model": "gemma3", "timeout_seconds": 600.0, "context_tokens": 32768}
+SETTINGS = {"model": "some-model", "timeout_seconds": 600.0, "context_tokens": 32768}
 DIFF = "diff --git a/x.py b/x.py\n+x\n"
 
 

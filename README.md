@@ -13,38 +13,43 @@ findings. It never posts to GitHub. Each pull request first gets a tier
 (skip, light, or full) from what its files are and how much code changed.
 Findings about lines that aren't in the diff are dropped and counted. A
 second review of the same pull request or diff file says which findings are
-new, still open, or gone. Expect many wrong findings from small models such
-as `gemma3`.
+new, still open, or gone. It works with any model Ollama can run, and names
+none of its own. Expect many wrong findings from small models.
 
 ## Usage
 
-Needs [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com) running.
+Needs [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com) running,
+and a model to review with. There is no default model: set `model` in the
+config file below, or pass `--model`.
 
 ```bash
-ollama pull gemma3
+ollama pull <model>
 
 # Review a public GitHub PR
-uv run pr-reviewer review-pr https://github.com/owner/repo/pull/123
+uv run pr-reviewer review-pr https://github.com/owner/repo/pull/123 --model <model>
 
 # Review a local diff
 git diff > my.diff
-uv run pr-reviewer review-file my.diff
+uv run pr-reviewer review-file my.diff --model <model>
 ```
+
+[examples/local-test.toml](examples/local-test.toml) is the setup this project
+is tested with on a laptop.
 
 ### Settings
 
 Put any of these in a `pr-reviewer.toml` file in the folder you run from, or
-pass another file with `--config`. These are the defaults:
+pass another file with `--config`. `model` has no default. These are the
+others:
 
 ```toml
-model = "gemma3"
 ollama_url = "http://localhost:11434"
 context_tokens = 32768      # shared by the diff and the answer
 max_answer_tokens = 4096
 timeout_seconds = 600
 ```
 
-`light_model = "gemma3:1b"` picks a model for light reviews; unset, they use
+`light_model` picks a cheaper model for light reviews; unset, they use
 `model`. `--model <name>` overrides the file for a single run, for every tier.
 The settings that sort files for triage are below.
 

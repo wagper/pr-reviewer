@@ -75,8 +75,8 @@ run. Step 6 needs that history, and it can't be recreated later.
   - **Input:** exactly what the model was sent, the original diff, pull
     request URL, head and base commits
   - **Setup:** model name and digest, settings and their hash.
-    The digest matters because a name like `gemma3` can point to a different
-    model after an update.
+    The digest matters because a model's name can point to a different model
+    after an update.
   - **Result:** the model's raw answer, findings, reviewed and skipped files,
     or the error
   - **Cost:** start time, duration, token counts
@@ -200,9 +200,8 @@ tests move the code, reword the finding, and change its category. The matching
 tests put two different problems on the same line.
 
 **Leave for later:** matching findings that are similar but not identical. It
-needs labelled examples from step 6. In the first real runs with `gemma3`, 2
-of 8 findings raised again came back with a range one line longer or another
-category, and showed as new next to the old one.
+needs labelled examples from step 6, and the decision log shows how often
+each model cites a slightly different range or changes a category.
 
 **Done when:** inserting blank lines above a finding doesn't make it new.
 

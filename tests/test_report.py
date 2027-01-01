@@ -108,11 +108,11 @@ def test_starts_with_the_tier_its_reasons_and_the_model(capsys):
     show(
         Review(findings=[], reviewed_files=["a.py"], skipped_files=[],
                triage=triage(Tier.FULL, "high-risk: a.py")),
-        model="gemma3",
+        model="some-model",
     )
 
     assert capsys.readouterr().out.startswith(
-        "Tier: full, reviewed by gemma3\n  high-risk: a.py\n\n"
+        "Tier: full, reviewed by some-model\n  high-risk: a.py\n\n"
     )
 
 
@@ -185,7 +185,8 @@ def test_nothing_from_the_diff_or_the_model_reaches_the_terminal_raw(capsys):
 def test_error_messages_are_printed_safely(tmp_path):
     # A missing file's name is quoted in the error.
     result = subprocess.run(
-        [sys.executable, "-m", "pr_reviewer.cli", "review-file", f"x{ESCAPE}.diff"],
+        [sys.executable, "-m", "pr_reviewer.cli", "review-file", f"x{ESCAPE}.diff",
+         "--model", "some-model"],
         cwd=tmp_path, capture_output=True, text=True,
     )
 

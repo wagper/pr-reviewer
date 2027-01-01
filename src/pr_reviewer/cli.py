@@ -27,7 +27,7 @@ from pr_reviewer.store import FindingStore
 
 def _add_settings_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
-        "--model", help="Ollama model for every tier; overrides the config file"
+        "--model", help="model for every tier; overrides the config file"
     )
     parser.add_argument(
         "--config",
@@ -121,6 +121,10 @@ def _settings(args: argparse.Namespace) -> Settings:
 
 def _clients(settings: Settings) -> dict[Tier, ModelClient]:
     """A client for each tier that sends anything to a model."""
+    if settings.model is None:
+        raise PRReviewerError(
+            "No model is set. Set model in pr-reviewer.toml, or pass --model."
+        )
     return {
         Tier.LIGHT: OllamaClient(settings, settings.light_model or settings.model),
         Tier.FULL: OllamaClient(settings, settings.model),

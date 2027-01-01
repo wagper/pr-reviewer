@@ -7,6 +7,7 @@ from fakes import FakeClient, every_tier, new_file_diff
 from pr_reviewer import cli
 from pr_reviewer.cli import _build_parser, _clients, _settings
 from pr_reviewer.config import Settings
+from pr_reviewer.errors import PRReviewerError
 from pr_reviewer.schema import Tier
 
 
@@ -25,6 +26,12 @@ def test_model_flag_replaces_the_model_of_every_tier(tmp_path):
     settings = _settings(args)
 
     assert (settings.model, settings.light_model) == ("flag", "flag")
+
+
+def test_a_review_needs_a_model_named_in_the_config_or_flags():
+    # None is built in, because the tool isn't tied to one.
+    with pytest.raises(PRReviewerError, match="No model is set"):
+        _clients(Settings())
 
 
 @pytest.mark.parametrize(

@@ -44,5 +44,7 @@ the rest with evidence.
 ## Done means
 
 `uv run pytest` and `uv run mypy src` pass, and both `review-file` and
-`review-pr` have been run against a real model. The tests use canned
+`review-pr` have been run against a real model. The code names no model;
+[examples/local-test.toml](examples/local-test.toml) has the one used for
+local runs. The tests use canned
 responses, so only a real run shows that a provider still behaves that way.

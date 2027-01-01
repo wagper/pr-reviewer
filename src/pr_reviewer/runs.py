@@ -24,6 +24,7 @@ class RunRecord(BaseModel):
 
     # What was reviewed, and exactly what the model was sent
     source: str | None = None
+    repository: str | None = None
     head_sha: str | None = None
     base_sha: str | None = None
     diff: str | None = None

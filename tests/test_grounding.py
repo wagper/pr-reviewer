@@ -85,3 +85,21 @@ def test_keeps_the_stated_side_when_both_sides_fit():
     [kept], _ = split_grounded([finding(start=10, end=10, side=Side.OLD)], SHOWN)
 
     assert kept.side is Side.OLD
+
+
+@pytest.mark.parametrize("path", ["b/src/auth.py", "a/src/auth.py"])
+def test_a_git_prefix_is_corrected_to_the_diffs_path(path):
+    # Findings are identified by their file, so it must be the diff's own path.
+    [kept], _ = split_grounded([finding(file=path)], SHOWN)
+
+    assert kept.file == "src/auth.py"
+
+
+def test_a_path_that_really_starts_with_b_is_kept():
+    shown = [NumberedFile(
+        path="b/x.py", text="", lines=ShownLines(old=frozenset(), new=frozenset({11}))
+    )]
+
+    [kept], _ = split_grounded([finding(file="b/x.py")], shown)
+
+    assert kept.file == "b/x.py"

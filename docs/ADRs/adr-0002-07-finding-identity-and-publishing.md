@@ -15,18 +15,21 @@ destroys trust faster than missing a bug.
 
 - **Identity is anchored to the root cause,** not the line number: a
   fingerprint of repository, code anchor (symbol or normalised span),
-  and evidence. Category is not part of the exact key, because the
+  and a hash of the code the finding cites — never the model's
+  wording, which changes between runs. Category is not part of the exact key, because the
   model flips categories between runs; it only helps fuzzy matching.
   Two different issues at the same place must not collapse into one.
 - **Findings on unchanged code are sticky.** They persist across
   re-runs unless the code, its dependencies, or governing config
-  changed.
+  changed. The model, its version, and the prompt count as governing
+  config, so a finding never carries into another model's review.
 - **Deduplication is careful.** Matching against the reviewer's own
   past findings is exact-then-fuzzy. Matching against human comments
   uses a higher bar — suppressing a finding because a human vaguely
   mentioned the area loses real bugs.
 - **Publishing is idempotent.** A reserve-then-post ledger keyed by
-  fingerprint means retries never double-post. Fixed comments are
+  each stored finding's own ID means retries never double-post. Not
+  the fingerprint: two distinct findings can share one. Fixed comments are
   resolved; dismissed findings are not re-raised unchanged.
 - **Caps never bury serious findings.** The comment cap scales with
   PR size and risk, cuts low-severity items first, and never cuts

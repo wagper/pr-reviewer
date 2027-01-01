@@ -20,5 +20,7 @@ class ModelClient(Protocol):
         ...
 
     def model_digest(self) -> str | None:
-        """Identifies the exact model, since a name can point to a new one later."""
+        """Identifies the exact model version, since a name can point to a new
+        one later. None if the provider can't say: then no finding stays open
+        unless the model raises it again."""
         ...

@@ -42,7 +42,8 @@ CREATE TABLE IF NOT EXISTS findings (
     status TEXT NOT NULL,
     dismissed_as TEXT,
     dismissed_at TEXT,
-    setup TEXT NOT NULL,
+    -- Null when the model didn't say which version it is.
+    setup TEXT,
     -- The latest wording, as JSON, and the normalised code it points at.
     finding TEXT NOT NULL,
     code TEXT NOT NULL,
@@ -60,7 +61,7 @@ CREATE TABLE IF NOT EXISTS reviews (
     run_id TEXT PRIMARY KEY,
     repository TEXT NOT NULL,
     subject TEXT NOT NULL,
-    setup TEXT NOT NULL,
+    setup TEXT,
     at TEXT NOT NULL
 );
 
@@ -211,7 +212,7 @@ def _apply(
     run_id: str,
     repository: str,
     subject: str,
-    setup: str,
+    setup: str | None,
 ) -> Tracked:
     decision, sighting, stored = found.decision, found.sighting, found.stored
 
@@ -259,7 +260,7 @@ def _update(
     db: sqlite3.Connection,
     finding_id: int,
     status: Status,
-    setup: str,
+    setup: str | None,
     finding: str,
     run_id: str,
 ) -> None:
@@ -279,7 +280,7 @@ def _stored(row: tuple[object, ...]) -> Stored:
         subject=str(subject),
         fingerprint=str(print_),
         status=Status(status),
-        setup=str(setup),
+        setup=None if setup is None else str(setup),
         finding=Finding.model_validate_json(finding),
         code=tuple(json.loads(code)),
         dismissed_as=None if dismissed_as is None else str(dismissed_as),

@@ -40,6 +40,9 @@ class Decision(str, Enum):
     POSSIBLY_DISMISSED = "possibly dismissed before"
     GONE_CODE = "gone, code changed"
     GONE_SETUP = "gone, setup changed"
+    # The model didn't say which version it is, so it may not be the one that
+    # raised the finding.
+    GONE_UNVERSIONED = "gone, model version unknown"
 
 
 @dataclass(frozen=True)
@@ -67,8 +70,8 @@ class Stored:
     subject: str
     fingerprint: str
     status: Status
-    # The setup of the review that last raised or kept it.
-    setup: str
+    # The setup of the review that last raised or kept it; None if unknown.
+    setup: str | None
     finding: Finding
     code: Code
     dismissed_as: str | None = None
@@ -110,9 +113,13 @@ def fingerprint(repository: str, finding: Finding, code: Code) -> str:
 
 def review_setup(
     model: str | None, digest: str | None, prompt: str, settings_hash: str
-) -> str:
+) -> str | None:
     """What has to stay the same for a finding to stay open without being
-    raised again: the model, its version, the prompt, and the settings."""
+    raised again: the model, its version, the prompt, and the settings. None
+    when a model was used but didn't say which version it is. No model, for a
+    skipped review, is a setup of its own."""
+    if model is not None and digest is None:
+        return None
     prompt_hash = hashlib.sha256(prompt.encode()).hexdigest()
     key = [model, digest, prompt_hash, settings_hash]
     return hashlib.sha256(json.dumps(key).encode()).hexdigest()
@@ -142,7 +149,7 @@ def match(
     sightings: Sequence[Sighting],
     known: Sequence[Stored],
     subject: str,
-    setup: str,
+    setup: str | None,
     where: Callable[[Stored], Place | None],
 ) -> list[Match]:
     """Matches this review's findings with stored ones, then decides what
@@ -188,6 +195,8 @@ def match(
         place = where(stored)
         if place is None:
             matches.append(Match(Decision.GONE_CODE, stored=stored))
+        elif setup is None:
+            matches.append(Match(Decision.GONE_UNVERSIONED, stored=stored))
         elif stored.setup != setup:
             # Another model or prompt may not agree, so it has to raise the
             # finding itself (ADR-0002 §5.7).

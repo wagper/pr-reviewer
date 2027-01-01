@@ -98,6 +98,9 @@ _GONE = {
     Decision.GONE_SETUP: (
         "the model, prompt, or settings changed, and this review didn't raise it"
     ),
+    Decision.GONE_UNVERSIONED: (
+        "the model didn't say which version it is, and this review didn't raise it"
+    ),
 }
 
 
@@ -116,7 +119,7 @@ def _comparison(tracking: Tracking) -> str:
     counts = Counter(item.decision for item in tracking.items)
     new = counts[Decision.NEW] + counts[Decision.POSSIBLY_DISMISSED]
     still = counts[Decision.STILL_OPEN] + counts[Decision.KEPT]
-    gone = counts[Decision.GONE_CODE] + counts[Decision.GONE_SETUP]
+    gone = sum(counts[decision] for decision in _GONE)
     back = f"{counts[Decision.BACK]} back, " if counts[Decision.BACK] else ""
     return (f"Compared with the last review of {subject}: "
             f"{new} new, {back}{still} still open, {gone} gone.")

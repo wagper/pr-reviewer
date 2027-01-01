@@ -265,6 +265,7 @@ def test_says_why_each_finding_is_gone(capsys):
         capsys,
         Tracked(5, Decision.GONE_CODE, finding()),
         Tracked(6, Decision.GONE_SETUP, finding(Side.OLD)),
+        Tracked(7, Decision.GONE_UNVERSIONED, finding()),
     )
 
     assert (
@@ -272,7 +273,10 @@ def test_says_why_each_finding_is_gone(capsys):
         "  #5 [high/correctness] a.py:3-4: its code changed or is no longer in the diff.\n"
         "  #6 [high/correctness] a.py:3-4 (old version): the model, prompt, or "
         "settings changed, and this review didn't raise it.\n"
+        "  #7 [high/correctness] a.py:3-4: the model didn't say which version it "
+        "is, and this review didn't raise it.\n"
     ) in out
+    assert "0 new, 0 still open, 3 gone." in out
     assert "No findings.\n" in out
 
 

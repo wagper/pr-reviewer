@@ -154,7 +154,8 @@ one and labels each finding:
   doesn't repeat it, as long as its code and the review's setup (model,
   model version, prompt, settings) are unchanged.
 - **gone**: its code changed, or the setup changed and the new setup didn't
-  raise it.
+  raise it. A model that doesn't say which version it is keeps nothing open
+  that it doesn't raise again.
 
 A finding is recognised by its repository, its file, and the code it points
 at, with blank lines and spacing ignored. So it survives code moving up or

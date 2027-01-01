@@ -172,6 +172,14 @@ def test_setup_is_the_same_for_the_same_review():
     assert review_setup("m", "d", "p", "s") == review_setup("m", "d", "p", "s")
 
 
+def test_setup_is_unknown_when_the_model_doesnt_say_its_version():
+    assert review_setup("m", None, "p", "s") is None
+
+
+def test_a_review_without_a_model_has_a_setup_of_its_own():
+    assert review_setup(None, None, "p", "s") not in (None, review_setup("m", "d", "p", "s"))
+
+
 # Match
 
 SUBJECT = "https://github.com/o/r/pull/1"
@@ -307,6 +315,12 @@ def test_an_open_finding_from_another_setup_is_gone_unless_raised_again():
     assert decide([sighting()], [stored(1, setup="other")]) == [
         (Decision.STILL_OPEN, 1)
     ]
+
+
+def test_nothing_is_kept_when_the_model_doesnt_say_its_version():
+    found = match([], [stored(1)], SUBJECT, None, lambda stored: HERE)
+
+    assert [(m.decision, m.stored.id) for m in found] == [(Decision.GONE_UNVERSIONED, 1)]
 
 
 def test_gone_code_is_reported_before_a_setup_change():

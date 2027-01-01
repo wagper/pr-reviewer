@@ -180,9 +180,10 @@ of a fresh list.
       fingerprint; step 8 records what it posted by this ID. Findings on
       unchanged code stay open even if the model doesn't repeat them, but
       only while the review is set up the same way. Today that means the
-      model and its digest, the prompt, and the settings hash. Dependencies
-      (step 5) and the repository's instructions count once the tool reads
-      them. Log every identity decision, so step 6 can measure the matching.
+      model and its digest, the prompt, and the settings hash. A model that
+      doesn't report a digest keeps nothing open that it doesn't raise
+      again. Dependencies (step 5) and the repository's instructions count
+      once the tool reads them. Log every identity decision, so step 6 can measure the matching.
 - [x] Tell apart different problems on the same code, which share a
       fingerprint. A different category counts as new, or as "possibly
       dismissed before" if the stored one was dismissed. Each stored finding

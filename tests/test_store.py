@@ -89,6 +89,20 @@ def test_another_model_has_to_raise_a_finding_itself(store):
     assert [item.decision for item in other.items] == [Decision.GONE_SETUP]
 
 
+def test_a_model_that_doesnt_say_its_version_keeps_nothing_open(store):
+    unversioned = run_of(*CODE)
+    unversioned.model_digest = None
+    [raised] = store.record(unversioned, review(finding())).items
+
+    again = run_of(*CODE)
+    again.model_digest = None
+    gone = store.record(again, review())
+    back = store.record(run_of(*CODE), review(finding()))
+
+    assert [item.decision for item in gone.items] == [Decision.GONE_UNVERSIONED]
+    assert decisions(back) == [(Decision.BACK, raised.id)]
+
+
 def test_says_whether_it_is_the_first_review_of_its_subject(store):
     # Even when the first review found nothing.
     assert store.record(run_of(*CODE), review()).first

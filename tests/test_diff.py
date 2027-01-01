@@ -86,6 +86,24 @@ def test_records_which_lines_were_shown():
     assert (lines.old, lines.new) == ({10, 11, 12}, {10, 11, 12})
 
 
+def test_keeps_the_code_of_each_shown_line():
+    result = numbered(SAMPLE)
+
+    assert result.old_code == {
+        10: "    user = get_user(name)",
+        11: "    if user.hash == hash(pw):",
+        12: "        return session(user)",
+    }
+    assert result.new_code[11] == "    if user.pw == pw:"
+    assert result.new_code.keys() == {10, 11, 12}
+
+
+def test_keeps_blank_lines_as_empty_code():
+    result = numbered("diff --git a/x b/x\n@@ -1,2 +1,2 @@\n\n-a\n+b\n")
+
+    assert (result.old_code, result.new_code) == ({1: "", 2: "a"}, {1: "", 2: "b"})
+
+
 def test_header_may_leave_out_a_count_of_one():
     lines = numbered("diff --git a/x b/x\n@@ -3 +3 @@\n-a\n+b\n").lines
 

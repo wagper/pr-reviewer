@@ -1,5 +1,5 @@
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 FILE_START_RE = re.compile(r"^(?=diff --git )", re.MULTILINE)
 PATH_RE = re.compile(r'^diff --git .* "?b/(.+?)"?$', re.MULTILINE)
@@ -51,14 +51,17 @@ class NumberedFile:
     # Added plus removed lines, which triage uses to size the change.
     changed: int = 0
     old_path: str | None = None
+    # The code on each shown line, without the diff's "+", "-", or " ".
+    old_code: dict[int, str] = field(default_factory=dict, hash=False)
+    new_code: dict[int, str] = field(default_factory=dict, hash=False)
 
 
 def number_lines(file: FileDiff) -> NumberedFile:
     """Prefixes each line inside a hunk with its old and new line numbers, so
     the model can cite them instead of counting."""
     out: list[str] = []
-    old_shown: set[int] = set()
-    new_shown: set[int] = set()
+    old_code: dict[int, str] = {}
+    new_code: dict[int, str] = {}
     old = new = old_left = new_left = changed = 0
 
     for line in file.text.splitlines(keepends=True):
@@ -75,28 +78,33 @@ def number_lines(file: FileDiff) -> NumberedFile:
             out.append(line)
         elif line.startswith("-"):
             out.append(_gutter(old, None, line))
-            old_shown.add(old)
+            old_code[old] = _code(line)
             old, old_left, changed = old + 1, old_left - 1, changed + 1
         elif line.startswith("+"):
             out.append(_gutter(None, new, line))
-            new_shown.add(new)
+            new_code[new] = _code(line)
             new, new_left, changed = new + 1, new_left - 1, changed + 1
         else:
             # Unchanged. Some tools strip the leading space from blank lines.
             out.append(_gutter(old, new, line))
-            old_shown.add(old)
-            new_shown.add(new)
+            old_code[old] = new_code[new] = _code(line)
             old, old_left = old + 1, old_left - 1
             new, new_left = new + 1, new_left - 1
 
-    lines = ShownLines(old=frozenset(old_shown), new=frozenset(new_shown))
+    lines = ShownLines(old=frozenset(old_code), new=frozenset(new_code))
     return NumberedFile(
         path=file.path,
         text="".join(out),
         lines=lines,
         changed=changed,
         old_path=file.old_path,
+        old_code=old_code,
+        new_code=new_code,
     )
+
+
+def _code(line: str) -> str:
+    return line[1:].rstrip("\r\n") if line[:1] in ("+", "-", " ") else line.rstrip("\r\n")
 
 
 def _gutter(old: int | None, new: int | None, line: str) -> str:

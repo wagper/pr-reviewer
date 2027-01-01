@@ -11,8 +11,10 @@ The design is accepted and implementation has just started. Today it is a
 command-line tool that reviews a diff with a local model and prints the
 findings. It never posts to GitHub. Each pull request first gets a tier
 (skip, light, or full) from what its files are and how much code changed.
-Findings about lines that aren't in the diff are dropped and counted. Expect
-many wrong findings from small models such as `gemma3`.
+Findings about lines that aren't in the diff are dropped and counted. A
+second review of the same pull request or diff file says which findings are
+new, still open, or gone. Expect many wrong findings from small models such
+as `gemma3`.
 
 ## Usage
 
@@ -135,6 +137,37 @@ uv run pr-reviewer rerun runs/<id>.json
 `review-pr` uses GitHub's API, which allows 60 requests an hour without a
 token (each review uses two). Set `GITHUB_TOKEN` for more, or for private
 repos.
+
+### Findings over time
+
+Each finding gets a number, such as `#4`, that it keeps in later reviews of
+the same pull request or diff file. A review compares itself with the last
+one and labels each finding:
+
+- **new**: not seen in this pull request before.
+- **still open**: raised again. A finding also stays open when the model
+  doesn't repeat it, as long as its code and the review's setup (model,
+  model version, prompt, settings) are unchanged.
+- **gone**: its code changed, or the setup changed and the new setup didn't
+  raise it.
+
+A finding is recognised by its repository, its file, and the code it points
+at, with blank lines and spacing ignored. So it survives code moving up or
+down and the model rewording it. It doesn't survive the model citing a
+different range of lines, or giving it another category: those show as a new
+finding next to the old one. Findings are kept in `runs/findings.db`.
+
+```bash
+# Hide a finding while its code stays the same
+uv run pr-reviewer dismiss 4 --reason wrong  # or duplicate, nit, wont-fix, fixed-elsewhere
+
+# List dismissed findings
+uv run pr-reviewer dismissed
+```
+
+A dismissed finding stays dismissed in every pull request of the repository,
+and every review says how many findings it hid. To review a local diff again,
+regenerate the same file: `git diff > my.diff`.
 
 ## Development
 

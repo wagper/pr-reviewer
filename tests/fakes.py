@@ -32,9 +32,12 @@ class FakeClient:
         self.complete = complete
         self.digest = digest
         self.model = model
+        # The last input it reviewed, and every input it was sent.
         self.sent: str | None = None
+        self.calls: list[str] = []
 
     def review(self, system_prompt: str, diff: str) -> ModelReply:
+        self.calls.append(diff)
         if len(diff) > self.max_chars:
             raise ContextWindowExceededError
         self.sent = diff

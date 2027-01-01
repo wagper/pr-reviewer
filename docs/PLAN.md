@@ -148,7 +148,8 @@ far fewer are rejected than in the baseline. Rejecting everything doesn't count.
       for each tier.
 - [x] Skip generated files and lockfiles, and say so. When a diff is too big,
       keep high-risk files and drop low-risk ones first. Today the largest
-      file goes first, even if it matters most.
+      file goes first, even if it matters most. (Step 5 replaced dropping
+      with passes.)
 
 **Core logic:** the rules that turn file classes and size into a tier.
 
@@ -223,8 +224,10 @@ each model cites a slightly different range or changes a category.
       Python only; other languages get the nearby lines.
 - [ ] Accept findings on any code the model was shown, not only the diff.
       Otherwise step 2 would reject a finding about a caller the change broke.
-- [ ] Review a pull request that is too big in several passes instead of
-      dropping files
+- [x] Review a pull request that is too big in several passes instead of
+      dropping files. No pass sees what's in the others; a last pass over
+      the combined results, as the ADR's hierarchical review suggests, is
+      left for later.
 
 **Core logic:** the part that picks what fits in the budget, best first.
 

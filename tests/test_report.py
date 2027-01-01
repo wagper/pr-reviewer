@@ -42,8 +42,25 @@ def test_full_review_with_no_findings_states_coverage(capsys):
 def test_partial_review_names_skipped_files(capsys):
     out = output(capsys, ["a.py"], ["big.py"])
 
-    assert out.startswith("PARTIAL REVIEW. Too large for the model:\n  big.py\n")
+    assert out.startswith(
+        "PARTIAL REVIEW. Parts too large for the model were left out of:\n  big.py\n"
+    )
     assert f"Reviewed 1 of 2 files. {COVERAGE}" in out
+
+
+def test_a_file_reviewed_in_part_counts_once(capsys):
+    out = output(capsys, ["a.py", "big.py"], ["big.py"])
+
+    assert f"Reviewed 2 of 2 files. {COVERAGE}" in out
+
+
+def test_says_when_the_review_took_several_passes(capsys):
+    show(Review(findings=[], reviewed_files=["a.py", "b.py"], skipped_files=[], passes=3))
+
+    assert capsys.readouterr().out.startswith(
+        "Reviewed 2 of 2 files, in 3 passes that each saw part of the diff. "
+        f"{COVERAGE}\n"
+    )
 
 
 def test_nothing_reviewed_is_not_reported_as_no_findings(capsys):

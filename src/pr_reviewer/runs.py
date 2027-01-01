@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from pr_reviewer.config import Settings
 from pr_reviewer.errors import PRReviewerError
@@ -16,20 +16,30 @@ from pr_reviewer.schema import Review
 RUNS_DIR = Path("runs")
 
 
+class ModelCall(BaseModel):
+    """One request to the model, and what came back."""
+
+    model_input: str
+    raw_answer: str | None = None
+    prompt_tokens: int | None = None
+    answer_tokens: int | None = None
+    # It didn't fit in the model's window, so nothing came back.
+    too_large: bool = False
+
+
 class RunRecord(BaseModel):
     id: str
     started_at: datetime
     duration_seconds: float | None = None
     rerun_of: str | None = None
 
-    # What was reviewed, and exactly what the model was sent
+    # What was reviewed, and the prompt. What each call sent is in `calls`.
     source: str | None = None
     repository: str | None = None
     head_sha: str | None = None
     base_sha: str | None = None
     diff: str | None = None
     system_prompt: str
-    model_input: str | None = None
 
     # How. The model is the one picked for the review's tier.
     settings: dict[str, Any]
@@ -37,12 +47,26 @@ class RunRecord(BaseModel):
     model: str | None = None
     model_digest: str | None = None
 
-    # What came back
-    raw_answer: str | None = None
+    # What came back. A review too large for one call makes several.
+    calls: list[ModelCall] = Field(default_factory=list)
     review: Review | None = None
     error: str | None = None
-    prompt_tokens: int | None = None
-    answer_tokens: int | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _calls_of_older_runs(cls, data: Any) -> Any:
+        """Runs saved before reviews had passes made one call, recorded at the
+        top level. Step 6 needs those answers, so they move into `calls`."""
+        if not isinstance(data, dict) or "calls" in data:
+            return data
+        data = dict(data)
+        call = {key: data.pop(key, None) for key in _CALL_FIELDS}
+        if call["model_input"] is not None:
+            data["calls"] = [call]
+        return data
+
+
+_CALL_FIELDS = ("model_input", "raw_answer", "prompt_tokens", "answer_tokens")
 
 
 def settings_hash(settings: dict[str, Any]) -> str:

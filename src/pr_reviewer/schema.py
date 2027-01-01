@@ -96,5 +96,8 @@ class Review(BaseModel):
     generated_files: list[str] = Field(default_factory=list)
     # Findings about lines the model wasn't shown, kept to measure how often.
     rejected_findings: list[Finding] = Field(default_factory=list)
+    # How many calls to the model the review took, each with part of the
+    # diff. Runs saved before passes made one.
+    passes: int = 1
     # None in runs saved before triage existed.
     triage: Triage | None = None

@@ -2,8 +2,10 @@ import json
 
 import pytest
 
-from fakes import FakeClient, FakeSource, every_tier, make_run
+from fakes import FakeClient, FakeSource, every_tier, make_run, new_file_diff
+from pr_reviewer.budget import CHARS_PER_TOKEN
 from pr_reviewer.config import Settings, load_settings
+from pr_reviewer.diff import number_lines, split_by_file
 from pr_reviewer.errors import PRReviewerError
 from pr_reviewer.reviewer import review
 from pr_reviewer.runs import RunRecord
@@ -82,28 +84,14 @@ def test_a_lockfile_only_diff_is_not_sent_to_a_model():
     assert (run.model, run.model_digest) == (None, None)
 
 
-HIGH_RISK_FIRST = (
-    file_diff("src/auth.py", 3000) + file_diff("src/app.py", 500)
-    + file_diff("README.md", 200)
-)
+def test_reports_every_file_as_skipped_when_not_even_one_line_fits():
+    diff = file_diff("src/auth.py", 300) + file_diff("README.md", 200)
 
-
-def test_drops_low_risk_files_first_and_names_them():
-    client = FakeClient(max_chars=len(file_diff("src/auth.py", 3000)))
-
-    result = reviewed(HIGH_RISK_FIRST, client)
-
-    # The high-risk file is the largest, and it is the one that stays.
-    assert client.sent == file_diff("src/auth.py", 3000)
-    assert result.reviewed_files == ["src/auth.py"]
-    assert result.skipped_files == ["README.md", "src/app.py"]
-
-
-def test_reports_every_file_as_skipped_when_none_fit():
-    result = reviewed(HIGH_RISK_FIRST, FakeClient(max_chars=0))
+    result = reviewed(diff, FakeClient(max_chars=0))
 
     assert result.reviewed_files == []
-    assert sorted(result.skipped_files) == ["README.md", "src/app.py", "src/auth.py"]
+    assert result.skipped_files == ["src/auth.py", "README.md"]
+    assert result.passes == 0
 
 
 def test_empty_diff_is_an_error():
@@ -114,12 +102,13 @@ def test_empty_diff_is_an_error():
 def test_records_the_input_and_exactly_what_the_model_was_sent():
     run = make_run()
 
-    reviewed(DIFF, FakeClient(max_chars=500), run)
+    reviewed(DIFF, FakeClient(), run)
 
     assert run.diff == DIFF
     assert (run.source, run.repository) == ("test.diff", "local")
-    assert run.model_input == file_diff("a.py", 10) + file_diff("b.py", 10)
-    assert (run.raw_answer, run.prompt_tokens, run.answer_tokens) == (
+    [call] = run.calls
+    assert call.model_input == DIFF
+    assert (call.raw_answer, call.prompt_tokens, call.answer_tokens) == (
         '{"findings": []}', 10, 5)
 
 
@@ -150,7 +139,7 @@ def test_bad_answers_fail_but_keep_the_raw_answer(client, message):
 
     with pytest.raises(PRReviewerError, match=message):
         reviewed(DIFF, client, run)
-    assert run.raw_answer == client.answer
+    assert [call.raw_answer for call in run.calls] == [client.answer]
 
 
 NUMBERED_DIFF = "diff --git a/x.py b/x.py\n@@ -1 +1,2 @@\n a\n+b\n"
@@ -182,3 +171,105 @@ def test_separates_findings_about_lines_the_model_was_not_shown():
 
     assert [f.line_start for f in result.findings] == [2]
     assert [f.line_start for f in result.rejected_findings] == [40]
+
+
+# Passes
+
+
+def lines(prefix: str, count: int) -> list[str]:
+    return [f"{prefix} = {n}  # {'x' * 40}" for n in range(count)]
+
+
+def sent_size(diff: str) -> int:
+    """How long the diff is as the model is sent it, with line numbers."""
+    return sum(len(number_lines(f).text) for f in split_by_file(diff))
+
+
+def with_budget(chars: int) -> Settings:
+    """Settings whose passes hold about this many characters of diff."""
+    answer = 100
+    return Settings(
+        generated_paths=("uv.lock",), max_answer_tokens=answer,
+        context_tokens=answer + (chars + len("prompt")) // CHARS_PER_TOKEN,
+    )
+
+
+def in_passes(diff: str, client: FakeClient, chars: int, run: RunRecord | None = None):
+    return review(
+        FakeSource(diff), every_tier(client), "prompt", run or make_run(),
+        settings=with_budget(chars),
+    )
+
+
+def test_a_diff_too_big_for_one_pass_is_reviewed_whole_in_several():
+    diff = "".join(new_file_diff(*lines(p, 20), path=f"{p}.py") for p in "abc")
+    client = FakeClient()
+
+    result = in_passes(diff, client, chars=sent_size(diff) // 2)
+
+    assert result.reviewed_files == ["a.py", "b.py", "c.py"]
+    assert result.skipped_files == []
+    assert result.passes == len(client.calls) > 1
+    # Every line was sent once.
+    assert "".join(client.calls).count("x" * 40) == 60
+
+
+def test_a_file_too_big_for_one_pass_is_split_and_every_line_reviewed():
+    diff = new_file_diff(*lines("a", 90))
+    client = FakeClient()
+
+    result = in_passes(diff, client, chars=sent_size(diff) // 3)
+
+    assert (result.reviewed_files, result.skipped_files) == (["app.py"], [])
+    assert len(client.calls) >= 3
+    sent = "".join(client.calls)
+    assert all(f"| +{line}\n" in sent for line in lines("a", 90))
+
+
+def test_a_pass_the_model_refuses_is_split_again():
+    diff = "".join(new_file_diff(*lines(p, 20), path=f"{p}.py") for p in "ab")
+    run = make_run()
+    client = FakeClient(max_chars=sent_size(diff) // 2 + 10)
+
+    result = in_passes(diff, client, chars=sent_size(diff) * 2, run=run)
+
+    assert result.reviewed_files == ["a.py", "b.py"]
+    assert result.skipped_files == []
+    too_large = [call.too_large for call in run.calls]
+    assert too_large[0] and not any(too_large[1:])
+    assert result.passes == too_large.count(False)
+
+
+def test_the_passes_after_a_refused_one_are_still_reviewed():
+    diff = "".join(new_file_diff(*lines(p, 20), path=f"{p}.py") for p in "abc")
+    one_file = sent_size(new_file_diff(*lines("a", 20), path="a.py"))
+    # Planned as two passes, [a, b] and [c], but the model takes one file at a time.
+    client = FakeClient(max_chars=one_file + 10)
+
+    result = in_passes(diff, client, chars=2 * one_file + 10)
+
+    assert result.reviewed_files == ["a.py", "b.py", "c.py"]
+    assert result.passes == 3
+
+
+def test_each_pass_keeps_only_findings_about_lines_it_showed():
+    diff = "".join(new_file_diff(*lines(p, 20), path=f"{p}.py") for p in "ab")
+    # Every pass answers with the same finding about a.py.
+    client = FakeClient(answer=answer_with({"file": "a.py", "line_start": 2, "line_end": 2}))
+
+    result = in_passes(diff, client, chars=sent_size(diff) // 2 + 10)
+
+    assert result.passes == 2
+    assert [f.file for f in result.findings] == ["a.py"]
+    assert [f.file for f in result.rejected_findings] == ["a.py"]
+
+
+def test_a_line_too_long_for_any_pass_is_left_out_and_named():
+    diff = new_file_diff("short = 1", "long = '" + "x" * 5000 + "'", "other = 2")
+    client = FakeClient()
+
+    result = in_passes(diff, client, chars=1000)
+
+    assert (result.reviewed_files, result.skipped_files) == (["app.py"], ["app.py"])
+    assert "short = 1" in client.sent and "other = 2" in client.sent
+    assert "x" * 5000 not in "".join(client.calls)

@@ -66,10 +66,13 @@ the reasons for it.
 | skip | Only generated files and lockfiles | none |
 
 Generated files and lockfiles are never sent to the model, and the review
-lists them. When a diff is too big for the model, files are left out lowest
-risk first: documents, then code, then decision documents, then instruction
-and automation files. High-risk files go last. A file that fits no class is
-code.
+lists them. A file that fits no class is code.
+
+A diff too big for one call to the model is reviewed in several passes,
+each with part of the diff. A file is split only if it doesn't fit in a pass
+of its own, between hunks where it can. The review says how many passes it
+took, because no pass sees the parts in other passes. Only a line longer
+than the whole window is left out, and the review names its file.
 
 Each class is a list of path patterns:
 

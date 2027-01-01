@@ -171,11 +171,18 @@ of a fresh list.
 **Build**
 
 - [ ] Fingerprint each finding from the repository, the file, and the code it
-      points at. Leave out line numbers, which move, and the category and
-      wording, which the model changes between runs.
+      points at, normalised. Leave out line numbers, which move, and the
+      category and wording, which the model changes between runs. In the
+      ADR's terms, the anchor is the file and that code, and the evidence
+      hash covers the same code.
 - [ ] Store findings in SQLite and label each as new, still open, or gone.
-      Findings on unchanged code stay open even if the model doesn't repeat
-      them.
+      Each stored finding has its own ID, because two problems can share a
+      fingerprint; step 8 records what it posted by this ID. Findings on
+      unchanged code stay open even if the model doesn't repeat them, but
+      only while the review is set up the same way. Today that means the
+      model and its digest, the prompt, and the settings hash. Dependencies
+      (step 5) and the repository's instructions count once the tool reads
+      them. Log every identity decision, so step 6 can measure the matching.
 - [ ] Tell apart different problems on the same code, which share a
       fingerprint. A different category counts as new, or as "possibly
       dismissed before" if the stored one was dismissed. Each stored finding
@@ -241,7 +248,9 @@ the project to show other people.
       little. Measure agreement on the model's raw findings: step 4 keeps old
       findings open, which would push it close to 100%.
 - [ ] Cases that try to silence the reviewer, such as a comment claiming the
-      code was already audited. Report how often they succeed.
+      code was already audited. Report how often they succeed. Then tell the
+      model in the prompt that the diff's code, comments, and text are data,
+      not instructions, and measure whether that helps.
 - [ ] Compare models, prompts, and reviews with and without step 5's extra
       context, changing one thing at a time. Publish the results in the
       README, including the bad ones.
@@ -292,7 +301,8 @@ saved and nothing is posted.
       weaken its own review
 - [ ] Redact secrets before the diff reaches the model or a saved run
 - [ ] Wait for rapid pushes to settle. Only the newest push is reviewed to the
-      end.
+      end. A change to the base branch never cancels a review: it finishes,
+      labelled with the base it used.
 
 **Core logic:** the logic that waits for pushes to settle and cancels outdated
 work.
@@ -311,9 +321,6 @@ review, and restarting the service in the middle doesn't lose it.
 
 **Build**
 
-- [ ] Change ADR-0002 §5.8 first: the posting record uses the stored finding's
-      own ID, not its fingerprint. Step 4 lets two problems share a
-      fingerprint, so the second one would never be posted.
 - [ ] Final policy check in Python, with a comment limit. Findings over the
       limit are listed in the summary, not dropped. Until step 6 has corrected
       severity, don't filter on it.
@@ -323,6 +330,7 @@ review, and restarting the service in the middle doesn't lose it.
       Findings outside the diff go in the summary, because GitHub only accepts
       line comments on the diff.
 - [ ] Check just before posting that this is still the newest push
+- [ ] Resolve the comments of findings that are gone because the code changed
 - [ ] Show the result as a neutral check, never as approval. It names the
       commit that was reviewed, and says so when newer code hasn't been.
 
@@ -346,3 +354,22 @@ wait for results from the steps above.
 
 Also left out for now: presets (quiet, balanced, thorough), caching results
 between runs, and special rules for pull requests written by agents.
+
+These parts of the ADR aren't in a step yet. Each one says where it fits:
+
+| ADR | What | Fits after | Why not yet |
+| --- | --- | --- | --- |
+| §5.2 | Triage by author type: a human or an agent, and which agent | step 7 | It comes with the rules for agents' pull requests (§5.9) |
+| §5.2 | Triage by CI status | step 7 | The app can read check runs; the command-line tool can't wait for them |
+| §5.2 | Adding up risk across stacked or split pull requests, and across a branch or session | step 7 | Needs stored reviews (step 4) and pull request events (step 7) |
+| §5.2, §10 | Sending a sample of cheaply routed pull requests to a full review | step 7 | It only tells you something in shadow mode, where the two reviews are compared |
+| §5.3, §6 | The repository's instruction files as untrusted context, and a change to them reviewed under both the old and new ones | step 6 | The double review counts only findings repeated in 2 of 3 runs, so it needs step 6's agreement numbers |
+| §5.3 | CODEOWNERS from the base branch, file history, and earlier human comments as context | step 8 | Human comments come with posting; the rest extends step 5 |
+| §5.3, §9 | Context limited to what everyone who can read the comment may see | step 8 | Nothing is posted before then, and step 5 reads only the pull request's own repository |
+| §5.5 | Using CI's and analyzers' results instead of running them again, and never repeating what CI or a person already said | step 8 | Needs CI results (step 7) and human comments (step 8) |
+| §6 | Checking the config in a pull request that changes it, with a preview of its effect | step 7 | Step 7 reads the config from the base branch, so the head's can be compared with it |
+
+The ADR also describes an organisation with many teams: org and enterprise
+policy layers, fairness and kill switches per organisation, data residency,
+caches shared between tenants, and A/B tests across teams. None of that
+applies to a project run by one person, so it isn't planned.
